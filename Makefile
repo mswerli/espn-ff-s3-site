@@ -279,12 +279,29 @@ destroy-branch:
 # add a leagues/registry.json entry, `make deploy-league LEAGUE=<slug>`
 # (stands up the stack), `make publish-site LEAGUE=<slug>` (pushes site/ +
 # all config, populates real data) - no code change, no template.yaml change.
+#
+# A league with a "domain_name" in the registry (decision #17) also gets
+# CloudFront + Route 53 records: DomainName/HostedZoneId/CertificateArn are
+# looked up from that domain's us-east-1 stack (deploy-domain below, which
+# must have been run first) and passed through. A league
+# without one passes none of them and deploys exactly as before.
 deploy-league:
 	@test -f ignore/espn_creds.json || (echo "ignore/espn_creds.json not found - see README.md's Local development step 2" && exit 1)
 	@echo "Deploying league stack: $(STACK_NAME) (bucket $$($(MAKE) -s site-bucket), function $(FUNCTION_NAME), schedule ENABLED)"
 	@SWID=$$(python3 -c "import json; print(json.load(open('ignore/espn_creds.json'))['swid'])"); \
 	ESPN_S2=$$(python3 -c "import json; print(json.load(open('ignore/espn_creds.json'))['espn_s2'])"); \
 	SITE_BUCKET=$$($(MAKE) -s site-bucket); \
+	DOMAIN_PARAMS=""; \
+	if [ -n "$(DOMAIN_NAME)" ]; then \
+		ZONE_ID=$$($(call domain-output,HostedZoneId)); \
+		CERT_ARN=$$($(call domain-output,CertificateArn)); \
+		if [ -z "$$ZONE_ID" ] || [ -z "$$CERT_ARN" ] || [ "$$CERT_ARN" = "None" ]; then \
+			echo "$(DOMAIN_NAME): no hosted zone/certificate found in stack $(DOMAIN_STACK_NAME) ($(DOMAIN_REGION)) - run 'make deploy-domain LEAGUE=$(LEAGUE)' first"; \
+			exit 1; \
+		fi; \
+		echo "Custom domain: $(DOMAIN_NAME) (zone $$ZONE_ID)"; \
+		DOMAIN_PARAMS="DomainName=$(DOMAIN_NAME) HostedZoneId=$$ZONE_ID CertificateArn=$$CERT_ARN"; \
+	fi; \
 	sam build && \
 	sam deploy \
 		--stack-name $(STACK_NAME) \
@@ -298,7 +315,8 @@ deploy-league:
 			ScheduleState=ENABLED \
 			PandasLayerArn=$(PANDAS_LAYER_ARN) \
 			EspnSwid=$$SWID \
-			EspnEspnS2=$$ESPN_S2
+			EspnEspnS2=$$ESPN_S2 \
+			$$DOMAIN_PARAMS
 	@echo "League stack deployed: $(STACK_NAME)"
 	@echo "  make publish-site LEAGUE=$(LEAGUE)   # push site/ + all config, populate real data"
 
@@ -317,3 +335,48 @@ invoke-league:
 	@cat /tmp/league-invoke-response.json && echo
 
 .PHONY: deploy-league invoke-league
+
+# --------------------------------------------------------------------------
+# Custom domain + HTTPS (DESIGN.md decision #17) - opt-in per league via an
+# optional "domain_name" in leagues/registry.json. domain.yaml (the ACM
+# certificate) is its own stack in us-east-1, the only region CloudFront
+# accepts certificates from; deploy-league above reads its outputs. First
+# time through, in order:
+#   make deploy-domain   # issues the certificate (a few minutes)
+#   make deploy-league   # adds CloudFront + the Route 53 records
+# The domain must already have a Route 53 hosted zone that its registrar
+# delegates to - automatic when the domain is registered through Route 53.
+# Plain `aws cloudformation deploy`, not `sam deploy`: no Lambda code or SAM
+# transform in domain.yaml, so there's nothing to build or upload.
+DOMAIN_REGION := us-east-1
+DOMAIN_NAME = $(shell python3 -c "import json; print(json.load(open('leagues/registry.json'))['$(LEAGUE)'].get('domain_name', ''))")
+DOMAIN_STACK_NAME = espn-ff-domain-$(subst .,-,$(DOMAIN_NAME))
+
+# $(call domain-output,<OutputKey>) - one output of the domain stack, empty
+# if the stack or that output doesn't exist yet.
+domain-output = aws cloudformation describe-stacks --stack-name $(DOMAIN_STACK_NAME) --region $(DOMAIN_REGION) --query "Stacks[0].Outputs[?OutputKey=='$(1)'].OutputValue" --output text 2>/dev/null
+
+require-domain:
+	@test -n "$(DOMAIN_NAME)" || (echo "No domain_name for league '$(LEAGUE)' in leagues/registry.json" && exit 1)
+
+# Exactly one hosted zone named $(DOMAIN_NAME) must exist - with two, there's
+# no telling which one the registrar delegates to, so it refuses rather than
+# guessing (check `dig NS <domain>` against each zone's nameservers and delete
+# the stray one).
+deploy-domain: require-domain
+	@ZONE_IDS=$$(aws route53 list-hosted-zones-by-name --dns-name $(DOMAIN_NAME) --query "HostedZones[?Name=='$(DOMAIN_NAME).'].Id" --output text | sed 's|/hostedzone/||g'); \
+	set -- $$ZONE_IDS; \
+	if [ $$# -ne 1 ]; then \
+		echo "Expected exactly one Route 53 hosted zone named $(DOMAIN_NAME), found $$#: $$ZONE_IDS"; \
+		exit 1; \
+	fi; \
+	echo "Requesting certificate for $(DOMAIN_NAME) + www.$(DOMAIN_NAME), validating against hosted zone $$1"; \
+	aws cloudformation deploy \
+		--template-file domain.yaml \
+		--stack-name $(DOMAIN_STACK_NAME) \
+		--region $(DOMAIN_REGION) \
+		--no-fail-on-empty-changeset \
+		--parameter-overrides DomainName=$(DOMAIN_NAME) HostedZoneId=$$1
+	@echo "Certificate issued. Next: make deploy-league LEAGUE=$(LEAGUE)"
+
+.PHONY: require-domain deploy-domain

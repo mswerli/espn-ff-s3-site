@@ -2,7 +2,8 @@
   "who-dat": {
     "stack_name": "espn-ff-s3-site",
     "function_name": "espn-ff-data-generator",
-    "site_bucket": "espn-ff-site-217412666418"
+    "site_bucket": "espn-ff-site-217412666418",
+    "domain_name": "durr.dad"
   },
   "all-for-the-shiva": {
     "stack_name": "espn-ff-s3-site-all-for-the-shiva",

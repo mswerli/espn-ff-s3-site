@@ -1,0 +1,55 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Custom-domain certificate for an espn-ff-s3-site league stack - the ACM
+  certificate CloudFront serves HTTPS with. See .claude/DESIGN.md decision #17.
+
+  NOTE - this is its own stack, separate from template.yaml, because it MUST
+  be deployed to us-east-1: CloudFront only accepts ACM certificates from
+  that region, and the league stacks live in us-west-2. CloudFormation can't
+  reference across regions, so the Makefile's deploy-league target reads this
+  stack's outputs and passes them to template.yaml as plain parameters.
+
+  The hosted zone is NOT created here: registering a domain through Route 53
+  creates its hosted zone and delegates to it automatically, so the Makefile
+  looks that zone up by name and passes it in. Creating a second zone here
+  would need the registrar's nameservers repointed at it before the
+  certificate could validate (and leave the registrar's zone unused).
+
+Parameters:
+  DomainName:
+    Type: String
+    Description: Apex domain for the site, e.g. example.com (no trailing dot, no www).
+
+  HostedZoneId:
+    Type: AWS::Route53::HostedZone::Id
+    Description: >
+      Existing, already-delegated Route 53 hosted zone for DomainName (the one
+      Route 53 created when the domain was registered).
+
+Resources:
+  # Apex + www on one certificate. HostedZoneId in DomainValidationOptions
+  # makes CloudFormation create (and clean up) the validation CNAMEs itself;
+  # since the zone is already delegated, validation completes in minutes.
+  Certificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: !Ref DomainName
+      SubjectAlternativeNames:
+        - !Sub "www.${DomainName}"
+      ValidationMethod: DNS
+      DomainValidationOptions:
+        - DomainName: !Ref DomainName
+          HostedZoneId: !Ref HostedZoneId
+        - DomainName: !Sub "www.${DomainName}"
+          HostedZoneId: !Ref HostedZoneId
+
+Outputs:
+  HostedZoneId:
+    Description: >
+      The hosted zone passed in - re-exported so deploy-league reads both of
+      template.yaml's domain parameters from one place.
+    Value: !Ref HostedZoneId
+
+  CertificateArn:
+    Description: ACM certificate ARN (us-east-1) - template.yaml's CertificateArn parameter.
+    Value: !Ref Certificate
