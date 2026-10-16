@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Head to Head</title>
+  <link rel="stylesheet" href="/style.css" />
+  <script src="/js/common.js"></script>
+</head>
+
+<body>
+
+<header class="app-header">
+  <button id="nav-toggle" class="nav-toggle" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Menu">
+    <span></span><span></span><span></span>
+  </button>
+  <div>
+    <a class="site-title" id="site-title" href="/">Fantasy League</a>
+    <p class="subtitle" id="site-subtitle" hidden></p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="sidebar" class="sidebar" aria-label="Pages"></nav>
+  <div id="nav-scrim" class="nav-scrim"></div>
+
+  <main class="container">
+
+    <div class="card">
+      <h2>Head-to-Head</h2>
+
+      <label for="owner-select">Owner</label>
+      <select id="owner-select"></select>
+
+      <div class="table-wrapper">
+        <table id="h2h-table">
+          <thead>
+            <tr>
+              <th>Opponent</th>
+              <th>Games</th>
+              <th>Wins</th>
+              <th>Losses</th>
+              <th>Ties</th>
+              <th>PF</th>
+              <th>PA</th>
+              <th>Diff</th>
+              <th>Win %</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script src="/js/head-to-head.js"></script>
+
+</body>
+</html>

@@ -120,21 +120,34 @@ def calculate_team_efficiency(team, lineup, config, week):
     }
 
 
+# A team that wins more than one award in a week gets them all in its one
+# "Award" cell, joined by this (split_awards() reverses it).
+AWARD_SEPARATOR = " + "
+
+
+def split_awards(award_cell):
+    return award_cell.split(AWARD_SEPARATOR) if award_cell else []
+
+
 def assign_weekly_awards(week_data, awards=DEFAULT_AWARDS):
+    """Each award is decided on its own - the lowest scorer who is also the
+    least efficient takes both. Least efficient only considers teams with
+    points available (Optimal Points > 0): mid-week, a team whose players
+    haven't played yet is on 0 of 0, which isn't a lineup mistake."""
     if not week_data:
         return
 
-    max_actual = max(week_data, key=lambda x: x["Actual Points"])
-    min_actual = min(week_data, key=lambda x: x["Actual Points"])
-    min_eff = min(week_data, key=lambda x: x["Efficiency %"])
+    winners = {
+        "top_score": max(week_data, key=lambda x: x["Actual Points"]),
+        "bottom_score": min(week_data, key=lambda x: x["Actual Points"]),
+    }
+    played = [entry for entry in week_data if entry["Optimal Points"] > 0]
+    if played:
+        winners["least_efficient"] = min(played, key=lambda x: x["Efficiency %"])
 
-    for entry in week_data:
-        if entry == max_actual:
-            entry["Award"] = awards.get("top_score", DEFAULT_AWARDS["top_score"])
-        elif entry == min_actual:
-            entry["Award"] = awards.get("bottom_score", DEFAULT_AWARDS["bottom_score"])
-        elif entry == min_eff:
-            entry["Award"] = awards.get("least_efficient", DEFAULT_AWARDS["least_efficient"])
+    for key, winner in winners.items():
+        name = awards.get(key, DEFAULT_AWARDS[key])
+        winner["Award"] = AWARD_SEPARATOR.join(split_awards(winner["Award"]) + [name])
 
 
 def _week_is_closed(year, week, current_year, league, max_week=None):

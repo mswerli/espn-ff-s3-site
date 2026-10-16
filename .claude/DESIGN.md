@@ -79,6 +79,14 @@ no real sub-paths), so a missing/mistyped path re-rendering the same app shell i
 default. A hard 404 or a small custom error page is a cheap follow-up if it's ever wanted (`site/`
 would just need one more file and `template.yaml`'s `ErrorDocument` a one-line change).
 
+*Update (multi-page overhaul):* the site is no longer one page - each former tab is its own folder
+(`/history/`, `/head-to-head/`, `/records/`, `/habits/`, `/advanced/`), served by the website
+endpoint's per-folder `IndexDocument` with no infra change, and `/` is the weekly summary.
+`ErrorDocument: index.html` is unchanged, so a mistyped path now shows the weekly summary; that only
+works because every page references its assets and data root-relative (`/style.css`,
+`/js/common.js`, `/league_history.csv`), which is also why a missing data file has to be detected by
+HTTP status (`common.js`'s `loadData`) - S3 answers it with this same HTML page and a 404.
+
 ### 2. AWS SAM for all infrastructure, including the bucket
 
 SAM templates are CloudFormation underneath, so `template.yaml` declares everything in one stack:
@@ -261,6 +269,7 @@ The Lambda must upload each file under the **exact same name** the front-end alr
 | `weekly_efficiency_awards.csv` | Lambda |
 | `survivor_results.json` | Lambda |
 | `weekly_payout_winners.json` | Lambda |
+| `weekly_summary.json` | Lambda - the landing page's only data file (`league_reports/reports/weekly_overview.py`): one entry per week of the season with `status` (`final` / `in_progress` / `upcoming`), payout rule text + winner, survivor elimination and award winners, plus `generated_at`. Built from the three files above, plus a provisional payout leader for the in-progress week and the rule text for unplayed weeks, neither of which those files carry. Also archived per season like them (decision #11). |
 
 The Lambda writes each of its outputs to `/tmp`, then uses `boto3` to upload it to
 `s3://<site-bucket>/<file>` with the right `Content-Type` set explicitly (`text/csv`,
@@ -268,9 +277,9 @@ The Lambda writes each of its outputs to `/tmp`, then uses `boto3` to upload it 
 static assets, so it must be passed per-file). No cache invalidation step is needed since there's no
 CloudFront in front of the bucket.
 
-`site/` itself never contains any Lambda-written file (all eight of those are gitignored at the repo
+`site/` itself never contains any Lambda-written file (all of those are gitignored at the repo
 root, not under `site/`), so the `aws s3 sync site/ ...` step (decision #2) needs no excludes at all —
-it can only ever touch `index.html`/`style.css`. The one extra file the deploy step must also push,
+it can only ever touch the pages, `js/` and `style.css`. The one extra file the deploy step must also push,
 `league_config.json`, is handled by its own explicit `aws s3 cp` (shown in decision #2), precisely
 because it lives outside `site/` and isn't something a `site/` sync would pick up anyway.
 

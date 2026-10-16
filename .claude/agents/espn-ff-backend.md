@@ -29,12 +29,12 @@ reformat or restructure sections you don't own.
   broke bye-week handling in `league_reports/reports/advanced_history.py` (a `NoneType.team_id` crash) when
   this was tested. Don't loosen that pin without re-testing bye weeks specifically.
 - **The S3 bucket root is a flat namespace.** `index.html`, `style.css`, `league_config.json` (public
-  copy), and the 8 Lambda-generated files all live as siblings at the bucket root — there is no
+  copy), and the 9 Lambda-generated files all live as siblings at the bucket root — there is no
   `data/` prefix (an earlier design draft had one; it was wrong and has been corrected). Filenames
   the Lambda writes must exactly match, case included, what `site/index.html` fetches:
   `league_history.csv`, `head_to_head_lifetime.csv`, `advanced_team_metrics.csv`,
   `all_time_records.csv`, `most_drafted_players.csv`, `weekly_efficiency_awards.csv`,
-  `survivor_results.json`, `weekly_payout_winners.json`.
+  `survivor_results.json`, `weekly_payout_winners.json`, `weekly_summary.json`.
 - **`league_config.json` has two consumers now**: the Lambda reads it as config input, and the
   browser fetches it directly (client-side, for the site title/subtitle). Its canonical location is
   `leagues/<slug>/league_config.json` (DESIGN.md decision #15a; `league_reports/config.py`'s

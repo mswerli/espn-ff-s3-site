@@ -26,24 +26,23 @@ bucket-side resources and don't reformat or restructure sections you don't own.
 ## Things that will bite you if you don't know them
 
 - **The S3 bucket root is a flat namespace, not a `data/` prefix.** `index.html`, `style.css`,
-  `league_config.json` (public copy), and 8 Lambda-generated files all live as siblings at the
-  bucket root. `site/index.html` fetches them with bare relative filenames — anything you change
+  `league_config.json` (public copy), and 9 Lambda-generated files all live as siblings at the
+  bucket root. The pages (`site/index.html` + one folder per page, scripts in `site/js/`) fetch them
+  root-relative (`/league_history.csv`) through `common.js`'s `dataUrl()` — anything you change
   there must keep matching those exact names, case included:
   `league_history.csv`, `head_to_head_lifetime.csv`, `advanced_team_metrics.csv`,
   `all_time_records.csv`, `most_drafted_players.csv`, `weekly_efficiency_awards.csv`,
-  `survivor_results.json`, `weekly_payout_winners.json`.
+  `survivor_results.json`, `weekly_payout_winners.json`, `weekly_summary.json` (the landing page's
+  only file; the three before it are no longer fetched by any page but are still published).
 - **`league_config.json` is not part of `site/`.** Its canonical copy lives at
   `leagues/<slug>/league_config.json` (DESIGN.md decision #15a; matching `league_reports/config.py`'s
   `LEAGUE_CONFIG_PATH`, which the backend depends on) — `make publish-site-league LEAGUE=<slug>` copies
   it to that league's bucket root as an explicit `aws s3 cp`, separate from the `site/` sync. Don't
   move the file into `site/` to simplify the sync command; that breaks the backend's config loading.
-- **Local preview is currently broken**: `site/index.html` lives in `site/`, but the Lambda/local
-  scripts write generated CSV/JSON to the repo root via `league_reports/config.py`'s `output_path()`, so
-  relative `fetch()`s 404 when previewing locally. This needs a decision (repoint `output_path()` at
-  `site/`, or symlink/copy the root CSVs into `site/` before serving) before `README.md`'s preview
-  instructions can be made true — see TODO-frontend.md's "Local dev fix" section. Note
-  `output_path()` itself lives in `league_reports/config.py`, which is nominally backend-owned; coordinate
-  rather than editing it unilaterally.
+- **Local preview is `make preview LEAGUE=<slug>`**: it builds a bucket-root lookalike in `.preview/`
+  (`site/` + the league's live data files + a locally built `weekly_summary.json`) and serves it on
+  port 8000. Serving `site/` or the repo root directly doesn't work — the pages' URLs are
+  root-relative and the data files aren't in `site/`.
 - **`site/index.html` is not a byte-for-byte copy of the original (separate, older) repo's version** —
   it already has a config-driven title/subtitle (`fetch("league_config.json")`, with a `.catch()`
   that falls back to hardcoded defaults). The other 8 `fetch()` calls in the file have no error

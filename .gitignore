@@ -33,6 +33,10 @@ ENV/
 /weekly_efficiency_awards.csv
 /survivor_results.json
 /weekly_payout_winners.json
+/weekly_summary.json
+
+# `make preview`'s bucket-root lookalike
+/.preview/
 
 # Unit test / coverage reports
 htmlcov/

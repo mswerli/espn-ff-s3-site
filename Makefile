@@ -105,6 +105,41 @@ publish-site: sync-site sync-config sync-payouts-config sync-owner-map
 .PHONY: site-bucket sync-site sync-config sync-payouts-config sync-owner-map publish-site
 
 # --------------------------------------------------------------------------
+# Local preview. The pages use root-relative URLs (/style.css,
+# /league_history.csv, ...), same as on the bucket, so they need a directory
+# laid out like the bucket root: site/ plus the data files next to it.
+# preview-data builds that in $(PREVIEW_DIR) (gitignored) from site/, this
+# league's committed league_config.json, and its real data - downloaded from
+# the live site over plain HTTP, no AWS or ESPN credentials. A file the
+# league doesn't have yet is skipped; its page shows the load-error state.
+# weekly_summary.json is rebuilt locally (scripts/preview_weekly_summary.py)
+# rather than downloaded, so the landing page reflects this checkout's
+# league_reports code. LIVE=1 also asks ESPN (ignore/espn_creds.json) for the
+# in-progress week's payout leader, which no published file carries.
+PREVIEW_DIR ?= .preview
+PREVIEW_PORT ?= 8000
+PREVIEW_DATA_FILES = league_history.csv head_to_head_lifetime.csv advanced_team_metrics.csv \
+	all_time_records.csv most_drafted_players.csv weekly_efficiency_awards.csv \
+	survivor_results.json weekly_payout_winners.json
+
+preview-data:
+	rm -rf "$(PREVIEW_DIR)"
+	mkdir -p "$(PREVIEW_DIR)"
+	cp -R site/. "$(PREVIEW_DIR)/"
+	cp "leagues/$(LEAGUE)/league_config.json" "$(PREVIEW_DIR)/"
+	@BASE="http://$$($(MAKE) -s site-bucket).s3-website-$(AWS_REGION).amazonaws.com"; \
+	for f in $(PREVIEW_DATA_FILES); do \
+		curl -fsS -o "$(PREVIEW_DIR)/$$f" "$$BASE/$$f" && echo "  $$f" || echo "  $$f: not published, skipped"; \
+	done
+	python3 scripts/preview_weekly_summary.py "$(PREVIEW_DIR)" --league "$(LEAGUE)" $(if $(LIVE),--live)
+
+preview: preview-data
+	@echo "Preview: http://localhost:$(PREVIEW_PORT)/"
+	python3 -m http.server $(PREVIEW_PORT) --directory "$(PREVIEW_DIR)"
+
+.PHONY: preview-data preview
+
+# --------------------------------------------------------------------------
 # Parallel/branch infra - originally built for DESIGN-incremental-espn-pipeline.md's
 # live-shadow validation (rollout step 7), still here as general-purpose
 # capability now that that particular cutover is done. Stands up a FULL

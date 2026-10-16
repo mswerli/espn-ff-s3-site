@@ -10,14 +10,19 @@ Three layers, each built from the one before:
    opponent score, margin and W/L/T result.
 2. Player selection - top_n(), total_points(), players_for_slot().
 3. Payout types - one function per type, (team_week, rule) -> candidate or
-   None, registered in PAYOUT_TYPES. A candidate is
-   {"points", "players", "text"}; None means "this team doesn't qualify".
+   None, registered in PAYOUT_TYPES alongside the type's display text
+   (rule -> str). A candidate is {"points", "players"}; None means "this
+   team doesn't qualify".
 
 pick_payout_winner() ties them together: filter team-weeks by the rule's
 optional "result" modifier, collect each remaining team's candidate, pay the
 best one.
 
-Adding a payout type = one candidate function + one PAYOUT_TYPES entry.
+describe_rule() is a rule's display text on its own, no box scores needed -
+what a week that hasn't been played yet pays for.
+
+Adding a payout type = one candidate function + one text function + one
+PAYOUT_TYPES entry.
 
 Rule schema (one entry of weekly_payouts_config.json's week -> rule map):
 
@@ -111,8 +116,8 @@ def slots_label(slot_counts):
 
 # --- 3. Payout types ------------------------------------------------------
 
-def _candidate(points, players, text):
-    return {"points": points, "players": [p['name'] for p in players], "text": text}
+def _candidate(points, players):
+    return {"points": points, "players": [p['name'] for p in players]}
 
 
 def _result_text(rule, text, winner=None, loser=None):
@@ -129,18 +134,25 @@ def _result_text(rule, text, winner=None, loser=None):
 
 def _highest_total_points(team_week, rule):
     players = team_week["starters"]
-    text = _result_text(
+    return _candidate(sum(p['points'] for p in players), players)
+
+
+def _highest_total_points_text(rule):
+    return _result_text(
         rule, "Highest Scoring Team",
         winner="Highest Scoring Winning Team", loser="Highest Scoring Losing Team",
     )
-    return _candidate(sum(p['points'] for p in players), players, text)
 
 
 def _top_player_overall(team_week, rule):
     if not team_week["starters"]:
         return None
     top = max(team_week["starters"], key=lambda p: p['points'])
-    return _candidate(top['points'], [top], _result_text(rule, "Top Individual Player Score"))
+    return _candidate(top['points'], [top])
+
+
+def _top_player_overall_text(rule):
+    return _result_text(rule, "Top Individual Player Score")
 
 
 def _top_slot(team_week, rule):
@@ -160,7 +172,11 @@ def _top_slot(team_week, rule):
             best_players = players
     if not best_players:
         return None
-    return _candidate(best_points, best_players, _result_text(rule, f"Top {slots_label(slot_counts)} Score"))
+    return _candidate(best_points, best_players)
+
+
+def _top_slot_text(rule):
+    return _result_text(rule, f"Top {slots_label(rule['slots'])} Score")
 
 
 def _top_slot_combo(team_week, rule):
@@ -175,28 +191,32 @@ def _top_slot_combo(team_week, rule):
         selected.extend(players)
     if len(selected) != sum(slot_counts.values()):
         return None
-    return _candidate(total_points(selected), selected, _result_text(rule, f"Top Combo: {slots_label(slot_counts)}"))
+    return _candidate(total_points(selected), selected)
 
 
-def _margin_of_victory(text):
-    """Candidate function paying a matchup's winner its margin. A tied
-    matchup has no winner, so neither side qualifies."""
-    def candidate(team_week, rule):
-        if team_week["result"] != "W":
-            return None
-        return _candidate(team_week["margin"], [], text)
-    return candidate
+def _top_slot_combo_text(rule):
+    return _result_text(rule, f"Top Combo: {slots_label(rule['slots'])}")
 
 
-PayoutType = namedtuple("PayoutType", ["candidate", "lowest_wins"], defaults=[False])
+def _margin_of_victory(team_week, rule):
+    """Pays a matchup's winner its margin. A tied matchup has no winner, so
+    neither side qualifies."""
+    if team_week["result"] != "W":
+        return None
+    return _candidate(team_week["margin"], [])
+
+
+PayoutType = namedtuple("PayoutType", ["candidate", "text", "lowest_wins"], defaults=[False])
 
 PAYOUT_TYPES = {
-    "highest_total_points": PayoutType(_highest_total_points),
-    "top_player_overall": PayoutType(_top_player_overall),
-    "top_slot": PayoutType(_top_slot),
-    "top_slot_combo": PayoutType(_top_slot_combo),
-    "biggest_blowout": PayoutType(_margin_of_victory("Biggest Blow Out")),
-    "smallest_margin_of_victory": PayoutType(_margin_of_victory("Smallest Margin of Victory"), lowest_wins=True),
+    "highest_total_points": PayoutType(_highest_total_points, _highest_total_points_text),
+    "top_player_overall": PayoutType(_top_player_overall, _top_player_overall_text),
+    "top_slot": PayoutType(_top_slot, _top_slot_text),
+    "top_slot_combo": PayoutType(_top_slot_combo, _top_slot_combo_text),
+    "biggest_blowout": PayoutType(_margin_of_victory, lambda rule: "Biggest Blow Out"),
+    "smallest_margin_of_victory": PayoutType(
+        _margin_of_victory, lambda rule: "Smallest Margin of Victory", lowest_wins=True,
+    ),
 }
 
 
@@ -209,6 +229,21 @@ def eligible_team_weeks(team_weeks, rule):
     if result is None:
         return team_weeks
     return [tw for tw in team_weeks if tw["result"] == RESULT_FILTERS[result]]
+
+
+def describe_rule(rule):
+    """What this rule pays for, as display text - the same string a winner
+    of it gets as "payout_text". None for a rule pick_payout_winner would
+    refuse (unknown type, or missing the "slots" its type needs)."""
+    if rule.get("label"):
+        return rule["label"]
+    payout_type = PAYOUT_TYPES.get(rule.get("type"))
+    if payout_type is None:
+        return None
+    try:
+        return payout_type.text(rule)
+    except KeyError:
+        return None
 
 
 def pick_payout_winner(week, rule, team_weeks):
@@ -242,7 +277,7 @@ def pick_payout_winner(week, rule, team_weeks):
     top = pick(candidates, key=lambda c: c["points"])
     return {
         "week": week,
-        "payout_text": rule.get("label") or top["text"],
+        "payout_text": describe_rule(rule),
         "team": top["team"],
         "owner": top["owner"],
         "points": round(top["points"], 2),

@@ -168,7 +168,7 @@ Resources:
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
-              # s3:PutObject scoped to exactly the 8 files the Lambda
+              # s3:PutObject scoped to exactly the 9 files the Lambda
               # writes (.claude/DESIGN.md decision #7's table) - NOT a bucket-wide
               # or prefix wildcard. The bucket root is a flat namespace
               # shared with index.html/style.css/league_config.json (which
@@ -185,6 +185,7 @@ Resources:
                   - !Sub "arn:aws:s3:::${SiteBucketName}/weekly_efficiency_awards.csv"
                   - !Sub "arn:aws:s3:::${SiteBucketName}/survivor_results.json"
                   - !Sub "arn:aws:s3:::${SiteBucketName}/weekly_payout_winners.json"
+                  - !Sub "arn:aws:s3:::${SiteBucketName}/weekly_summary.json"
         - PolicyName: ReadConfig
           PolicyDocument:
             Version: "2012-10-17"

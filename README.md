@@ -71,18 +71,44 @@ DESIGN.md decision #15 and `leagues/registry.json`) are all done.
    `survivor_results.json`, and `weekly_payout_winners.json` to the project
    root. These are gitignored here (see .claude/DESIGN.md - in the target
    architecture only the Lambda writes them, into S3, never into git).
+   (`weekly_summary.json`, the landing page's file, is only written by the
+   Lambda - see step 5 for previewing it.)
 
-5. Preview the site: `site/index.html` fetches those data files with
-   relative paths, so serve the **project root** (not `site/`) to view it
-   locally, e.g.:
+5. Preview the site:
 
    ```
-   python -m http.server 8000
-   # then open http://localhost:8000/site/
+   make preview                          # who-dat
+   make preview LEAGUE=all-for-the-shiva
+   # then open http://localhost:8000/
    ```
 
-   (This mirrors how Phase 2 of the rollout syncs both `site/` and the
-   generated data files into the same S3 bucket root.)
+   The pages use root-relative URLs (`/style.css`, `/league_history.csv`),
+   so they need a directory laid out like the bucket root. `make preview`
+   builds one in `.preview/` (gitignored) from `site/`, the league's
+   `league_config.json`, and its real data downloaded from the live site
+   over plain HTTP - no ESPN or AWS credentials, and step 4 isn't needed.
+   `weekly_summary.json` is rebuilt locally from that data by
+   `scripts/preview_weekly_summary.py`, so the landing page reflects this
+   checkout's code. The in-progress week's payout leader needs live box
+   scores: `make preview LIVE=1` fetches them from ESPN (needs
+   `ignore/espn_creds.json`), otherwise that one cell is blank.
+
+## Site pages
+
+Each page is its own URL (`site/<page>/index.html`), sharing `site/js/common.js`
+(sidebar, title, data loading, sortable tables) and `site/style.css`:
+
+| URL | Data |
+|---|---|
+| `/` | `weekly_summary.json` - every week's payout, payout winner, survivor elimination and award winners; the current week is as of the Lambda's last run |
+| `/history/` | `league_history.csv` |
+| `/head-to-head/` | `head_to_head_lifetime.csv` |
+| `/records/` | `all_time_records.csv` |
+| `/habits/` | `most_drafted_players.csv` |
+| `/advanced/` | `advanced_team_metrics.csv` |
+
+Adding a page: a new `site/<page>/index.html` (copy an existing one's
+shell), its script in `site/js/`, and one entry in `common.js`'s `PAGES`.
 
 ## Project layout
 
@@ -111,7 +137,9 @@ league_reports/              # shared report-building code
                                    #    survivor_results.json,
                                    #    weekly_payout_winners.json
     weekly_payouts.py             # payout rule types (who wins a week's side bet)
+    weekly_overview.py            # -> weekly_summary.json (Lambda only)
 scripts/                     # thin local CLI wrappers around league_reports/
   run_all.py                    # regenerates every data file
-site/                        # index.html / style.css - the site itself
+  preview_weekly_summary.py     # `make preview`'s local weekly_summary.json
+site/                        # the site itself: one folder per page, js/, style.css
 ```

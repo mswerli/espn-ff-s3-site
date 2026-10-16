@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>History</title>
+  <link rel="stylesheet" href="/style.css" />
+  <script src="/js/common.js"></script>
+</head>
+
+<body>
+
+<header class="app-header">
+  <button id="nav-toggle" class="nav-toggle" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Menu">
+    <span></span><span></span><span></span>
+  </button>
+  <div>
+    <a class="site-title" id="site-title" href="/">Fantasy League</a>
+    <p class="subtitle" id="site-subtitle" hidden></p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="sidebar" class="sidebar" aria-label="Pages"></nav>
+  <div id="nav-scrim" class="nav-scrim"></div>
+
+  <main class="container">
+
+    <div class="card">
+      <h2>Season Breakdown</h2>
+
+      <label for="season-select">Season</label>
+      <select id="season-select">
+        <option value="all">All</option>
+      </select>
+
+      <div id="tables-container"></div>
+    </div>
+
+  </main>
+</div>
+
+<script src="/js/history.js"></script>
+
+</body>
+</html>

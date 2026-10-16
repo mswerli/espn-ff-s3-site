@@ -15,6 +15,7 @@ from league_reports.reports.weekly_payouts import (
     PAYOUT_TYPES,
     RESULT_FILTERS,
     build_team_weeks,
+    describe_rule,
     matchup_result,
     pick_payout_winner,
 )
@@ -281,6 +282,27 @@ def test_top_player_overall_with_empty_lineup(monkeypatch):
     assert run_week(monkeypatch, {"type": "top_player_overall"}, boxes) is None
 
 
+# --- describe_rule --------------------------------------------------------
+
+@pytest.mark.parametrize("rule, text", [
+    ({"type": "highest_total_points"}, "Highest Scoring Team"),
+    ({"type": "highest_total_points", "result": "loser"}, "Highest Scoring Losing Team"),
+    ({"type": "top_player_overall", "result": "winner"}, "Top Individual Player Score (Winning Team)"),
+    ({"type": "top_slot", "slots": {"WR": 2}}, "Top 2×WR Score"),
+    ({"type": "top_slot_combo", "slots": {"QB": 1, "WR": 1}}, "Top Combo: 1×QB, 1×WR"),
+    ({"type": "biggest_blowout"}, "Biggest Blow Out"),
+    ({"type": "smallest_margin_of_victory"}, "Smallest Margin of Victory"),
+    ({"type": "top_slot", "slots": {"K": 1}, "label": "Best Kicker"}, "Best Kicker"),
+])
+def test_describe_rule(rule, text):
+    assert describe_rule(rule) == text
+
+
+def test_describe_rule_is_none_for_a_rule_that_cannot_pay():
+    assert describe_rule({"type": "most_fumbles"}) is None
+    assert describe_rule({"type": "top_slot"}) is None
+
+
 # --- committed league configs ---------------------------------------------
 
 CONFIG_PATHS = sorted(Path(__file__).resolve().parent.parent.glob("leagues/*/weekly_payouts_config.json"))
@@ -301,3 +323,14 @@ def test_league_config_only_uses_known_rules(path):
             assert rule["result"] in RESULT_FILTERS, f"week {week}: unknown result {rule['result']!r}"
         if rule["type"] in ("top_slot", "top_slot_combo"):
             assert rule.get("slots"), f"week {week}: {rule['type']} needs slots"
+
+
+@pytest.mark.parametrize("path", CONFIG_PATHS, ids=lambda p: p.parent.name)
+def test_league_config_rules_describe_the_same_as_they_pay(monkeypatch, path):
+    """An upcoming week's row shows describe_rule(); once played it shows the
+    winner's payout_text. Same rule, same words."""
+    for week, rule in _all_rules(json.loads(path.read_text())):
+        assert describe_rule(rule), f"week {week}: no description"
+        winner = run_week(monkeypatch, rule)
+        if winner is not None:
+            assert winner["payout_text"] == describe_rule(rule), f"week {week}"

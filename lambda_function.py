@@ -48,12 +48,14 @@ defaults to "local" so this module could also be exercised locally/against
 """
 import json
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 
 import boto3
 
 from league_reports.cache import put_cached_year
 from league_reports.config import load_all_config, year_range
+from league_reports.espn_client import get_league
 from league_reports.reports.advanced_history import build_advanced_history
 from league_reports.reports.advanced_history_v2 import build_advanced_history_v2_cached
 from league_reports.reports.head_to_head import build_head_to_head
@@ -62,6 +64,7 @@ from league_reports.reports.history import build_history
 from league_reports.reports.owner_habits import build_owner_habits
 from league_reports.reports.records import build_records
 from league_reports.reports.records_v2 import build_records_v2_cached
+from league_reports.reports.weekly_overview import AWARD_KEYS, build_weekly_overview, season_week_count
 from league_reports.reports.weekly_summary import (
     DEFAULT_AWARDS,
     build_survivor_results,
@@ -73,6 +76,8 @@ from league_reports.reports.weekly_summary_v2 import (
     build_survivor_results_v2,
     build_weekly_efficiency_v2_cached,
     build_weekly_payouts_v2_cached,
+    compute_weekly_payout_week,
+    resolve_payout_rules,
 )
 
 TMP_DIR = Path("/tmp")
@@ -276,6 +281,44 @@ def _step_records_v2(league_config, creds, bucket):
     _upload_csv(df, "all_time_records.csv", bucket)
 
 
+def _build_weekly_overview(league_config, payouts_config, creds, bucket, target_year, is_current,
+                           efficiency_df, survivor_result, winners):
+    """weekly_summary.json (league_reports.reports.weekly_overview) - the
+    landing page's per-week table. Everything in it is derived from the
+    three results _step_weekly_summary_v2 already has, except the two
+    things those can't supply: the in-progress week's payout leader
+    (build_weekly_payouts_v2_cached stops at the last completed week, so
+    weekly_payout_winners.json never holds a provisional winner) and
+    generated_at, the "as of" time the page shows next to it."""
+    league_id = league_config["league_id"]
+    league = get_league(league_id, target_year, creds["swid"], creds["espn_s2"])
+    rules = resolve_payout_rules(payouts_config, target_year)
+    current_week = league.current_week if is_current else None
+
+    provisional_winner = None
+    if current_week is not None:
+        try:
+            provisional_winner = compute_weekly_payout_week(
+                league, league_id, target_year, current_week, payouts_config, bucket=bucket, is_closed=False,
+            )
+        except Exception as e:
+            print(f"⚠️ No provisional payout for week {current_week}: {e}")
+
+    return build_weekly_overview(
+        efficiency_df=efficiency_df,
+        survivor_result=survivor_result,
+        winners=winners,
+        provisional_winner=provisional_winner,
+        rules=rules,
+        awards={key: league_config.get("awards", {}).get(key, DEFAULT_AWARDS_V2[key]) for key in AWARD_KEYS},
+        current_week=current_week,
+        total_weeks=season_week_count(league.settings.reg_season_count, rules),
+        year=target_year,
+        last_elimination_week=league_config.get("survivor", {}).get("last_elimination_week", 12),
+        generated_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    )
+
+
 def _step_weekly_summary_v2(league_config, payouts_config, creds, bucket, year=None):
     """DESIGN.md decision #11. year=None (the default, what the schedule
     always passes): processes league_config["years"]["current"] and updates
@@ -332,6 +375,11 @@ def _step_weekly_summary_v2(league_config, payouts_config, creds, bucket, year=N
         efficiency_df, last_elimination_week=last_elimination_week
     )
 
+    overview = _build_weekly_overview(
+        league_config, payouts_config, creds, bucket, target_year, is_current,
+        efficiency_df, survivor_result, winners,
+    )
+
     # Archival cache (decision #11) - always writes, current or backfilled,
     # unlike decision #10a's closed-years-only re-fetch cache. Not gated on
     # is_closed since this is retention, not re-fetch avoidance: the point
@@ -350,6 +398,8 @@ def _step_weekly_summary_v2(league_config, payouts_config, creds, bucket, year=N
                  key=_archive_key(league_id, f"survivor_results_{target_year}.json"))
     _upload_json(winners, "weekly_payout_winners.json", bucket,
                  key=_archive_key(league_id, f"weekly_payout_winners_{target_year}.json"))
+    _upload_json(overview, "weekly_summary.json", bucket,
+                 key=_archive_key(league_id, f"weekly_summary_{target_year}.json"))
 
     # Current-facing files - only when this run reflects the real current
     # season. A backfill run must never overwrite live current-season data
@@ -359,6 +409,7 @@ def _step_weekly_summary_v2(league_config, payouts_config, creds, bucket, year=N
         _upload_csv(efficiency_df, "weekly_efficiency_awards.csv", bucket)
         _upload_json(survivor_result, "survivor_results.json", bucket)
         _upload_json(winners, "weekly_payout_winners.json", bucket)
+        _upload_json(overview, "weekly_summary.json", bucket)
 
 
 # DESIGN.md decision #10b's step registry: one entry per _step_* function,
