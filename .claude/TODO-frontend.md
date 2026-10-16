@@ -17,7 +17,9 @@ and deployed — see DESIGN.md decisions #1/#4/#7 for the rationale, `git log` f
 
 ## Deferred / later (DESIGN.md "Open items")
 
-- [ ] Custom domain + HTTPS (CloudFront + ACM + Route 53)
+- [ ] Custom domain + HTTPS (CloudFront + ACM + Route 53) — templates/Makefile written (DESIGN.md
+      decision #17), not yet deployed: `durr.dad` registered through Route 53, then
+      `make deploy-domain`, `make deploy-league`
 - [ ] CI (GitHub Actions) to auto-sync `site/` on push
 - [x] Front-end error-handling gap (decision #8): every page now loads through `common.js`'s
       `loadText`/`loadJSON` + `reportLoadError` (visible message, not an empty table), and the

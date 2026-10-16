@@ -73,6 +73,10 @@ HTTPS requirement. This drops CloudFront, ACM, and Route 53 entirely, which is m
 infrastructure complexity a hobby fantasy-football site doesn't need. If HTTPS/a custom domain is
 wanted later, CloudFront-in-front-of-S3 is a additive change, not a redesign.
 
+**Extended by decision #17 below**: a league can now opt in to a custom domain + HTTPS, which adds
+CloudFront in front of this same website endpoint. Leagues (and every branch stack) without a domain
+are still exactly what's described here.
+
 `WebsiteConfiguration`'s `ErrorDocument` reuses `index.html` (same as `IndexDocument`) rather than a
 dedicated error page — none was designed, and this is a one-page app anyway (tab-based navigation,
 no real sub-paths), so a missing/mistyped path re-rendering the same app shell is a reasonable
@@ -1129,6 +1133,41 @@ This also added the repo's first tests: `make test` (pytest, in `requirements-de
 four original types as they behaved before the refactor plus everything above, against hand-built box
 scores — no ESPN or AWS access needed.
 
+### 17. Custom domain + HTTPS: opt-in per league, CloudFront in front of the S3 website endpoint
+
+Decision #1 deliberately skipped CloudFront/ACM/Route 53 and called adding them later "an additive
+change, not a redesign" — this is that change. The first domain is `durr.dad`; `.dad` is on
+browsers' HSTS preload list, so a site on it is unreachable over plain HTTP at all, which rules out
+just pointing a DNS record at the S3 website endpoint.
+
+- **Opt-in via `leagues/registry.json`**: an optional `domain_name` per league. `template.yaml` takes
+  `DomainName`/`HostedZoneId`/`CertificateArn` parameters, all defaulting to empty, and every new
+  resource is behind a `HasCustomDomain` condition — a league without a domain, and every
+  `deploy-branch` stack, deploys byte-for-byte what it did before.
+- **Two stacks, because of regions**: CloudFront only accepts ACM certificates from `us-east-1`; the
+  league stacks are in `us-west-2`. So the certificate lives in its own template,
+  `domain.yaml`, deployed to `us-east-1`, and `make deploy-league` reads that stack's outputs and
+  passes them to `template.yaml` as parameters (CloudFormation has no cross-region references).
+- **The hosted zone isn't in either template**: registering through Route 53 already creates the
+  domain's zone and delegates to it. A first version of `domain.yaml` created its own zone — which
+  would have needed the registrar repointed at it before the certificate could validate, and left two
+  zones with the same name. Now `make deploy-domain` looks the zone up by name (refusing if there
+  isn't exactly one) and passes its ID in, so the certificate validates in one pass.
+- **Origin is the S3 *website* endpoint, not the REST endpoint behind an origin access control**:
+  only the website endpoint resolves a directory path (`/history/`) to its `index.html` and applies
+  `ErrorDocument`. The cost is that the bucket stays public-read and still reachable directly over
+  HTTP at its website URL — same exposure as decision #1/#7 already accepted (everything in it is
+  public by design), just not narrowed. Locking it down would mean OAC + a CloudFront Function for
+  directory indexes; not worth it here.
+- **Short cache TTLs instead of invalidations**: a dedicated cache policy (60s default, 300s max).
+  The Lambda rewrites data files hourly during game windows and `make publish-site` rewrites `site/`;
+  neither invalidates CloudFront, so the TTL is what bounds staleness. `SiteDistributionId` is a
+  stack output for the rare manual invalidation.
+- **Apex + `www`** both serve the site (one certificate, two aliases, A + AAAA records each); no
+  redirect between them.
+- **One domain per league**, matching decision #15's one-site-per-league model. A second league
+  wanting a subdomain of the same zone isn't covered — `domain.yaml` assumes it owns the apex.
+
 ## Repo layout (this repo)
 
 ```
@@ -1171,8 +1210,7 @@ espn-ff-s3-site/
 
 ## Open items / deferred
 
-- Custom domain + HTTPS (would mean adding CloudFront + ACM + Route 53) — explicitly out of scope for
-  now, revisit if wanted later.
+- ~~Custom domain + HTTPS~~ — no longer deferred, designed in decision #17 above.
 - CI (GitHub Actions) to run `aws s3 sync` on push to `site/` — nice-to-have, not required for the
   first working version.
 - ~~Multi-league reuse of this stack~~ — no longer deferred, now designed in decision #12 above (event-driven

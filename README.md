@@ -110,10 +110,41 @@ Each page is its own URL (`site/<page>/index.html`), sharing `site/js/common.js`
 Adding a page: a new `site/<page>/index.html` (copy an existing one's
 shell), its script in `site/js/`, and one entry in `common.js`'s `PAGES`.
 
+## Deploy credentials
+
+Every `make deploy-*`, `publish-site`, `invoke-*` and `destroy-branch` target runs as the
+`ff-site-deployer` IAM Identity Center permission set - scoped to this repo's resource names
+(`espn-ff-*` stacks, `espn-ff-site-217412666418*` buckets, `espn-ff-data-generator*`
+functions/roles/secrets/schedules) plus CloudFront, ACM and Route 53 for the custom domain. Its
+policy and Terraform live in the separate
+[aws-identity-center](../aws-identity-center) repo; when `template.yaml` gains a new resource type,
+that policy needs the matching actions.
+
+```
+aws sso login --profile ff-site-deployer
+AWS_PROFILE=ff-site-deployer make <target>
+```
+
+## Custom domain + HTTPS
+
+Optional per league (DESIGN.md decision #17): add a `domain_name` to the league's entry in
+`leagues/registry.json` (the domain needs a Route 53 hosted zone its registrar delegates to - automatic
+when it's registered through Route 53), then, once, in order:
+
+```
+make deploy-domain   # ACM certificate (us-east-1 stack), validated in the domain's hosted zone
+make deploy-league   # adds CloudFront + DNS records to the league's stack
+```
+
+The site is then served at `https://<domain_name>` (and `www.`). Published changes can take up to
+5 minutes to show through CloudFront's cache. All three take `LEAGUE=<slug>` like every other target.
+
 ## Project layout
 
 ```
 .claude/DESIGN.md                    # AWS architecture design + rollout plan
+template.yaml                # SAM stack per league: bucket, Lambda, schedules, optional CloudFront
+domain.yaml                  # us-east-1 stack: hosted zone + ACM certificate for a custom domain
 leagues/                     # one directory per league (DESIGN.md decision #15) - not secret
   registry.json                 # slug -> deployed stack/bucket/function names
   <slug>/league_config.json        # league id, year range, site title, award names, lineup, ...
