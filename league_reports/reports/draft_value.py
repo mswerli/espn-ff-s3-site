@@ -12,6 +12,11 @@ from league_reports.reports.acquisition_mix import load_acquisition_partials, lo
 PICK_COLUMNS = ["Season", "Owner", "Player", "Position", "Bid", "Started Weeks",
                 "Started Points", "VOR", "Expected VOR", "Surplus", "VOR per $"]
 GRADE_COLUMNS = ["Season", "Owner", "Picks", "Spent", "VOR", "Expected VOR", "Surplus", "Avg Surplus", "Signal"]
+CURVE_COLUMNS = ["Position", "Tier", "Picks", "Mean VOR", "Median VOR", "P25 VOR", "P75 VOR", "VOR <= 0 %",
+                 "< 8 Starts %", "Mean Residual", "Residual SE", "Seasons +", "Seasons -"]
+FIT_COLUMNS = ["Season", "Picks", "Spent", "Intercept", "Slope"]
+TIERS = [(1, "$1"), (5, "$2-5"), (15, "$6-15"), (30, "$16-30"), (math.inf, "$31+")]
+SHORT_SEASON_STARTS = 8
 
 
 def auction_picks(picks):
@@ -126,6 +131,40 @@ def add_signal(grades, sds):
     return out
 
 
+def bid_tier(bid):
+    return next(label for upper, label in TIERS if bid <= upper)
+
+
+def price_curve(rows):
+    """One dict per (position, tier): VOR spread, bust rates and residual vs the season fit."""
+    cells = defaultdict(list)
+    for r in rows:
+        cells[(r["position"], bid_tier(r["bid"]))].append(r)
+    tier_order = {label: i for i, (_, label) in enumerate(TIERS)}
+
+    out = []
+    for (position, tier), cell in sorted(cells.items(), key=lambda kv: (kv[0][0], tier_order[kv[0][1]])):
+        values = [r["value"] for r in cell]
+        residuals = [r["surplus"] for r in cell]
+        n = len(cell)
+        p25, _, p75 = statistics.quantiles(values, n=4, method="inclusive") if n > 1 else values * 3
+        by_season = defaultdict(list)
+        for r in cell:
+            by_season[r["season"]].append(r["surplus"])
+        season_means = [statistics.mean(v) for v in by_season.values()]
+        out.append({
+            "position": position, "tier": tier, "picks": n,
+            "mean": statistics.mean(values), "median": statistics.median(values), "p25": p25, "p75": p75,
+            "no_value_rate": sum(v <= 0 for v in values) / n,
+            "short_rate": sum(r["started_weeks"] < SHORT_SEASON_STARTS for r in cell) / n,
+            "mean_residual": statistics.mean(residuals),
+            "residual_se": statistics.stdev(residuals) / math.sqrt(n) if n > 1 else None,
+            "seasons_pos": sum(m > 0 for m in season_means),
+            "seasons_neg": sum(m < 0 for m in season_means),
+        })
+    return out
+
+
 # --- ESPN, cache and merge ------------------------------------------------
 
 def priced_picks(picks, partials):
@@ -158,6 +197,34 @@ def merge_draft_value_partials(partials):
         "Avg Surplus": round(g["avg_surplus"], 2), "Signal": g["signal"],
     } for g in add_signal(manager_grades(rows), surplus_sds(rows))], columns=GRADE_COLUMNS)
     return picks_df, grades_df
+
+
+def merge_draft_price_partials(partials, closed_before=None):
+    """Acquisition partials -> (curve_df, fits_df). The curve pools seasons before
+    closed_before (an in-progress season drags VOR down); fits cover every season."""
+    picks = auction_picks([d for p in partials for d in p.get("draft", [])])
+    if not picks:
+        return pd.DataFrame(columns=CURVE_COLUMNS), pd.DataFrame(columns=FIT_COLUMNS)
+
+    rows = priced_picks(picks, partials)
+    fits = season_fits(rows)
+    fits_df = pd.DataFrame([{
+        "Season": season, "Picks": sum(r["season"] == season for r in rows),
+        "Spent": sum(r["bid"] for r in rows if r["season"] == season),
+        "Intercept": round(a, 2), "Slope": round(b, 3),
+    } for season, (a, b) in sorted(fits.items())], columns=FIT_COLUMNS)
+
+    closed = [r for r in rows if closed_before is None or r["season"] < closed_before]
+    curve_df = pd.DataFrame([{
+        "Position": c["position"], "Tier": c["tier"], "Picks": c["picks"],
+        "Mean VOR": round(c["mean"], 2), "Median VOR": round(c["median"], 2),
+        "P25 VOR": round(c["p25"], 2), "P75 VOR": round(c["p75"], 2),
+        "VOR <= 0 %": round(100 * c["no_value_rate"], 1), "< 8 Starts %": round(100 * c["short_rate"], 1),
+        "Mean Residual": round(c["mean_residual"], 2),
+        "Residual SE": None if c["residual_se"] is None else round(c["residual_se"], 2),
+        "Seasons +": c["seasons_pos"], "Seasons -": c["seasons_neg"],
+    } for c in price_curve(closed)], columns=CURVE_COLUMNS)
+    return curve_df, fits_df
 
 
 def build_draft_value_v2(league_id, years, current_year, swid, espn_s2):

@@ -3,6 +3,11 @@ import pytest
 
 from league_reports.season_rows import counted_team_weeks
 from league_reports.reports.draft_value import (
+    CURVE_COLUMNS,
+    FIT_COLUMNS,
+    bid_tier,
+    merge_draft_price_partials,
+    price_curve,
     GRADE_COLUMNS,
     PICK_COLUMNS,
     merge_draft_value_partials,
@@ -169,3 +174,43 @@ def test_merge_empty_draft_keeps_columns():
     picks_df, grades_df = merge_draft_value_partials([{"started": [], "draft": []}])
     assert picks_df.empty and list(picks_df.columns) == PICK_COLUMNS
     assert grades_df.empty and list(grades_df.columns) == GRADE_COLUMNS
+
+
+def test_bid_tier_boundaries():
+    assert [bid_tier(b) for b in (1, 2, 5, 6, 15, 16, 30, 31)] == [
+        "$1", "$2-5", "$2-5", "$6-15", "$6-15", "$16-30", "$16-30", "$31+"]
+
+
+def priced(season, bid, value, surplus, weeks=10, position="TE"):
+    return {"season": season, "bid": bid, "value": value, "surplus": surplus,
+            "started_weeks": weeks, "position": position}
+
+
+def test_price_curve_cell_stats():
+    rows = [priced(2021, 20, 0, -10, weeks=3), priced(2021, 25, 10, -2),
+            priced(2022, 18, 30, 6), priced(2022, 22, 40, 8, weeks=7),
+            priced(2023, 1, 5, 1, position="K")]
+    k, te = price_curve(rows)
+    assert (te["position"], te["tier"], te["picks"]) == ("TE", "$16-30", 4)
+    assert (te["mean"], te["median"], te["p25"], te["p75"]) == (20, 20, 7.5, 32.5)
+    assert (te["no_value_rate"], te["short_rate"]) == (0.25, 0.5)
+    assert te["mean_residual"] == pytest.approx(0.5)
+    assert (te["seasons_pos"], te["seasons_neg"]) == (1, 1)
+    assert (k["residual_se"], k["p25"], k["p75"]) == (None, 5, 5)
+
+
+def test_merge_price_curve_excludes_open_season_from_curve_only():
+    def year(season):
+        return {"started": [started(season, 1, i, pts) for i, pts in ((1, 30), (2, 5), (3, 40))],
+                "draft": [draft_entry(1, 40, season=season), draft_entry(2, 10, season=season),
+                          draft_entry(3, 20, season=season)]}
+    curve_df, fits_df = merge_draft_price_partials([year(2021), year(2022)], closed_before=2022)
+    assert list(fits_df["Season"]) == [2021, 2022]
+    assert curve_df["Picks"].sum() == 3
+    assert list(curve_df.columns) == CURVE_COLUMNS
+
+
+def test_merge_price_curve_empty_keeps_columns():
+    curve_df, fits_df = merge_draft_price_partials([{"started": [], "draft": []}])
+    assert curve_df.empty and list(curve_df.columns) == CURVE_COLUMNS
+    assert fits_df.empty and list(fits_df.columns) == FIT_COLUMNS

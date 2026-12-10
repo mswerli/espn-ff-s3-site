@@ -67,3 +67,5 @@ coverage.xml
 
 ignore/
 .pytest_cache/
+draft_price_curve.csv
+draft_price_fits.csv
