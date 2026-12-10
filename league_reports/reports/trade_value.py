@@ -2,7 +2,13 @@
 See .claude/DESIGN-trade-value.md (incl. the trading-from-surplus caveat)."""
 from collections import defaultdict
 
+import pandas as pd
+
 from league_reports.acquisitions import TRADE
+from league_reports.reports.acquisition_mix import prepare_acquisitions
+
+SIDE_COLUMNS = ["Season", "Week", "Owner", "Partner", "Received", "Sent", "VOR Received", "VOR Sent", "Net"]
+GRADE_COLUMNS = ["Season", "Owner", "Trades", "VOR Received", "VOR Sent", "Net"]
 
 
 def trade_sides(trades, tagged_rows, owners, names):
@@ -41,3 +47,23 @@ def trade_grades(sides):
                 t[k] += s[k]
     grades = [{"season": s, "owner": o, **t} for (s, o), t in totals.items()]
     return sorted(grades, key=lambda g: g["net"], reverse=True)
+
+
+def merge_trade_value_partials(partials):
+    """Acquisition partials -> (sides_df, grades_df)."""
+    if not any(p["started"] for p in partials):
+        return pd.DataFrame(columns=SIDE_COLUMNS), pd.DataFrame(columns=GRADE_COLUMNS)
+    trades, tagged, owners, names = prepare_acquisitions(partials)
+    sides = trade_sides(trades, tagged, owners, names)
+
+    sides_df = pd.DataFrame([{
+        "Season": s["season"], "Week": s["week"], "Owner": s["owner"], "Partner": s["partner"],
+        "Received": ", ".join(s["received"]), "Sent": ", ".join(s["sent"]),
+        "VOR Received": round(s["vor_received"], 2), "VOR Sent": round(s["vor_sent"], 2), "Net": round(s["net"], 2),
+    } for s in sides], columns=SIDE_COLUMNS)
+
+    grades_df = pd.DataFrame([{
+        "Season": g["season"], "Owner": g["owner"], "Trades": g["trades"],
+        "VOR Received": round(g["vor_received"], 2), "VOR Sent": round(g["vor_sent"], 2), "Net": round(g["net"], 2),
+    } for g in trade_grades(sides)], columns=GRADE_COLUMNS)
+    return sides_df, grades_df

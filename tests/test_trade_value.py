@@ -1,5 +1,11 @@
 """Trade value against inline trades and tagged VOR rows (no ESPN, no S3)."""
-from league_reports.reports.trade_value import trade_grades, trade_sides
+from league_reports.reports.trade_value import (
+    GRADE_COLUMNS,
+    SIDE_COLUMNS,
+    merge_trade_value_partials,
+    trade_grades,
+    trade_sides,
+)
 
 OWNERS = {(2024, 1): "AA", (2024, 2): "BB"}
 NAMES = {10: "Wes", 11: "Ty", 20: "Ray"}
@@ -58,3 +64,30 @@ def test_trade_grades():
     by_key = {(g["season"], g["owner"]): g for g in grades}
     assert by_key[("All", "AA")]["trades"] == 2 and by_key[("All", "AA")]["net"] == 4
     assert [g["net"] for g in grades] == sorted((g["net"] for g in grades), reverse=True)
+
+
+def test_merge_end_to_end():
+    def started(week, team_id, player_id, points):
+        return {"season": 2024, "week": week, "team_id": team_id, "player_id": player_id,
+                "name": "", "position": "WR", "points": points}
+
+    partial = {
+        "started": [started(w, 1, 10, 20) for w in range(1, 6)] + [started(w, 2, 20, 5) for w in range(1, 6)],
+        "rosters": [{"season": 2024, "week": w, "team_id": t, "player_ids": [p]}
+                    for w in range(1, 6) for t, p in (((1, 10), (2, 20)) if w < 4 else ((1, 20), (2, 10)))],
+        "pickups": [],
+        "draft": [{"season": 2024, "team_id": 1, "player_id": 10}, {"season": 2024, "team_id": 2, "player_id": 20}],
+        "owners": [{"season": 2024, "team_id": 1, "owner": "AA"}, {"season": 2024, "team_id": 2, "owner": "BB"}],
+        "names": [{"player_id": 10, "name": "Wes"}, {"player_id": 20, "name": "Ray"}],
+    }
+    sides_df, grades_df = merge_trade_value_partials([partial])
+    assert list(sides_df["Week"]) == [4, 4]
+    assert list(sides_df["Received"]) == ["Ray", "Wes"]
+    assert sides_df["Net"].sum() == 0
+    assert set(grades_df["Season"]) == {2024, "All"}
+
+
+def test_merge_no_data_keeps_columns():
+    sides_df, grades_df = merge_trade_value_partials([{"started": []}])
+    assert sides_df.empty and list(sides_df.columns) == SIDE_COLUMNS
+    assert grades_df.empty and list(grades_df.columns) == GRADE_COLUMNS

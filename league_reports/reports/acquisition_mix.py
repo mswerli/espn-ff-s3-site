@@ -91,8 +91,8 @@ def merge_acquisition_mix_partials(partials):
     } for r in source_mix(tagged, owners)], columns=MIX_COLUMNS)
 
 
-def build_acquisition_mix_v2(league_id, years, current_year, swid, espn_s2):
-    """Local, uncached path."""
+def load_acquisition_partials(league_id, years, current_year, swid, espn_s2):
+    """Local, uncached path. Shared by the acquisition mix and trade value reports."""
     partials = []
     for year in years:
         print(f"Processing {year}...")
@@ -100,10 +100,10 @@ def build_acquisition_mix_v2(league_id, years, current_year, swid, espn_s2):
             partials.append(compute_acquisition_mix_year(league_id, year, swid, espn_s2, current_year=current_year))
         except Exception as e:
             print(f"Failed to load {year}: {e}")
-    return merge_acquisition_mix_partials(partials)
+    return partials
 
 
-def build_acquisition_mix_v2_cached(league_id, years, current_year, swid, espn_s2, bucket):
+def load_acquisition_partials_cached(league_id, years, current_year, swid, espn_s2, bucket):
     """Lambda path: closed seasons cached forever, current season always recomputed."""
     partials = []
     for year in years:
@@ -116,4 +116,4 @@ def build_acquisition_mix_v2_cached(league_id, years, current_year, swid, espn_s
             ))
         except Exception as e:
             print(f"Failed to load {year}: {e}")
-    return merge_acquisition_mix_partials(partials)
+    return partials
