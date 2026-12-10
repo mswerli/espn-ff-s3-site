@@ -27,15 +27,37 @@ def owner_initials(team):
     return f"{team.owners[0]['firstName'][0]}{team.owners[0]['lastName'][0]}" if team.owners else "??"
 
 
-def counted_started_rows(league, league_id, year, is_closed_year, bucket):
+def season_box_scores(league, league_id, year, is_closed_year, bucket):
+    """({week: box_scores}, {week: counted team ids}) for every scheduled week;
+    the current season stops before currentMatchupPeriod."""
     schedule = league.espn_request.league_get(params={"view": "mMatchupScore"})["schedule"]
     counted = counted_team_weeks(schedule)
+    weeks = sorted({m["matchupPeriodId"] for m in schedule})
 
-    rows = []
-    for week in sorted(counted):
+    by_week = {}
+    for week in weeks:
         if not is_closed_year and week >= league.currentMatchupPeriod:
             continue
         week_is_closed = bucket is not None and (is_closed_year or week < league.currentMatchupPeriod)
-        box_scores = get_box_scores(league, league_id, year, week, bucket, is_closed=week_is_closed)
-        rows += [r for r in started_player_weeks(year, week, box_scores) if r["team_id"] in counted[week]]
-    return rows
+        by_week[week] = get_box_scores(league, league_id, year, week, bucket, is_closed=week_is_closed)
+    return by_week, counted
+
+
+def started_rows_from(year, box_scores_by_week, counted):
+    return [r for week, box_scores in sorted(box_scores_by_week.items())
+            for r in started_player_weeks(year, week, box_scores) if r["team_id"] in counted.get(week, ())]
+
+
+def roster_snapshots(year, box_scores_by_week):
+    """Full rosters (bench and IR included) per team per week."""
+    return [
+        {"season": year, "week": week, "team_id": box[f"{side}_team_id"],
+         "player_ids": [p["player_id"] for p in box[f"{side}_lineup"]]}
+        for week, box_scores in sorted(box_scores_by_week.items())
+        for box in box_scores for side in ("home", "away")
+    ]
+
+
+def counted_started_rows(league, league_id, year, is_closed_year, bucket):
+    by_week, counted = season_box_scores(league, league_id, year, is_closed_year, bucket)
+    return started_rows_from(year, by_week, counted)
