@@ -1,8 +1,9 @@
 """Value over replacement (VOR) for started player-weeks.
 
 VOR = points - replacement level for that position, where replacement is a
-low percentile of started scores over the previous N completed league weeks
-(rolling across seasons). See .claude/DESIGN-player-value.md.
+low percentile of players' average started score over the previous N
+completed league weeks (rolling across seasons). See
+.claude/DESIGN-player-value.md and .claude/DESIGN-player-average-baseline.md.
 """
 from collections import defaultdict
 
@@ -40,14 +41,25 @@ def percentile(values, pct):
     return ordered[lower] + (ordered[upper] - ordered[lower]) * (pos - lower)
 
 
-def _levels_by_position(rows, pct):
-    by_position = defaultdict(list)
+def _levels_by_position(rows, pct, min_starts):
+    """Per position: pct-th percentile of players' average started score.
+    Players with fewer than min_starts starts are ignored unless none qualify."""
+    by_player = defaultdict(list)
     for r in rows:
-        by_position[r["position"]].append(r["points"])
-    return {pos: percentile(points, pct) for pos, points in by_position.items()}
+        by_player[(r["position"], r["player_id"])].append(r["points"])
+
+    by_position = defaultdict(list)
+    for (position, _), points in by_player.items():
+        by_position[position].append((len(points), sum(points) / len(points)))
+
+    levels = {}
+    for position, players in by_position.items():
+        qualified = [avg for starts, avg in players if starts >= min_starts]
+        levels[position] = percentile(qualified or [avg for _, avg in players], pct)
+    return levels
 
 
-def replacement_levels(rows, pct=0.25, window_weeks=17, min_weeks=4):
+def replacement_levels(rows, pct=0.25, window_weeks=17, min_weeks=4, min_starts=3):
     """{(season, week, position): level}. Each week's baseline uses only the
     window_weeks weeks before it; with fewer than min_weeks prior weeks, it
     falls back to the first season's full-season level."""
@@ -61,7 +73,7 @@ def replacement_levels(rows, pct=0.25, window_weeks=17, min_weeks=4):
 
     first_season = weeks[0][0]
     cold_start = _levels_by_position(
-        [r for r in rows if r["season"] == first_season], pct
+        [r for r in rows if r["season"] == first_season], pct, min_starts
     )
 
     levels = {}
@@ -71,7 +83,7 @@ def replacement_levels(rows, pct=0.25, window_weeks=17, min_weeks=4):
             by_position = cold_start
         else:
             by_position = _levels_by_position(
-                [r for key in prior for r in rows_by_week[key]], pct
+                [r for key in prior for r in rows_by_week[key]], pct, min_starts
             )
         for position, level in by_position.items():
             levels[(season, week, position)] = level

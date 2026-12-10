@@ -57,3 +57,5 @@ There are no existing test changes. `make test` must pass.
 - **Window by league week, not calendar:** seasons with 17 vs 18 weeks don't matter, and the 4-week minimum only affects 2019.
 - **Prior weeks only** (user decision): no self-reference, and an in-progress week never moves anyone's baseline.
 - **Recomputing each window** (about 120 weeks × about 2k rows) is cheap. No optimization is needed.
+
+> **Superseded baseline:** replacement is now the 25th percentile of players' *average* started score (min 3 starts in the window). See `DESIGN-player-average-baseline.md`.
