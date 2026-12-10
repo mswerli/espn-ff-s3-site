@@ -1,6 +1,6 @@
 """Waiver pickup valuation against inline transactions and VOR rows (no ESPN, no S3)."""
 from league_reports.acquisitions import pickups
-from league_reports.reports.draft_value import add_surplus
+from league_reports.reports.draft_value import add_surplus, no_intercept
 import pytest
 
 from league_reports.reports.waiver_value import (
@@ -83,7 +83,7 @@ def test_faab_rates_paid_only_and_zero_when_none():
 
 def test_free_pickup_surplus_is_its_vor():
     rows = [{**pickup(1, 3, bid=10), "value": 30}, {**pickup(2, 3, bid=0), "value": 50}]
-    paid, free = add_surplus(rows, faab_rates(rows))
+    paid, free = add_surplus(rows, no_intercept(faab_rates(rows)))
     assert paid["surplus"] == 0
     assert free["surplus"] == 50
 

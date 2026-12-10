@@ -6,7 +6,7 @@ import pandas as pd
 
 from league_reports.acquisitions import PICKUP, prepare_acquisitions
 from league_reports.reports.acquisition_mix import load_acquisition_partials, load_acquisition_partials_cached
-from league_reports.reports.draft_value import add_signal, add_surplus, manager_grades, season_rates, surplus_sds
+from league_reports.reports.draft_value import add_signal, add_surplus, manager_grades, no_intercept, season_rates, surplus_sds
 
 PICKUP_COLUMNS = ["Season", "Week", "Owner", "Player", "Position", "Type", "Bid", "Started Weeks",
                   "Started Points", "VOR", "Expected VOR", "Surplus", "VOR per $"]
@@ -56,7 +56,7 @@ def merge_waiver_value_partials(partials):
     _, tagged, owners, _ = prepare_acquisitions(partials)
     pickup_rows = [{**r, "owner": owners.get((r["season"], r["team_id"]), "??")} for r in pickup_rows]
     rows = pickup_values(pickup_rows, tagged)
-    rows = add_surplus(rows, faab_rates(rows))
+    rows = add_surplus(rows, no_intercept(faab_rates(rows)))
 
     pickups_df = pd.DataFrame([{
         "Season": r["season"], "Week": r["week"], "Owner": r["owner"], "Player": r["player"],

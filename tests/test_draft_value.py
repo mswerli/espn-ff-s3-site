@@ -10,7 +10,9 @@ from league_reports.reports.draft_value import (
     add_surplus,
     auction_picks,
     manager_grades,
+    no_intercept,
     pick_values,
+    season_fits,
     season_rates,
     surplus_sds,
 )
@@ -76,12 +78,31 @@ def test_season_rates_zero_spent_raises():
         season_rates([{**pick(1, 0), "value": 5}])
 
 
-def test_add_surplus_sums_to_zero_and_floors_dollar():
+def test_season_fits_exact_line():
+    rows = [{**pick(i, bid), "value": value} for i, (bid, value) in enumerate([(1, 5), (11, 15), (21, 25)])]
+    a, b = season_fits(rows)[2024]
+    assert (a, b) == (pytest.approx(4), pytest.approx(1))
+
+
+def test_season_fits_unpriceable_season_raises():
+    with pytest.raises(ValueError):
+        season_fits([{**pick(1, 10), "value": 5}])
+    with pytest.raises(ValueError):
+        season_fits([{**pick(1, 10), "value": 5}, {**pick(2, 10), "value": 9}])
+
+
+def test_add_surplus_with_fits_nets_to_zero():
+    rows = [{**pick(i, bid), "value": value} for i, (bid, value) in enumerate([(1, 10), (10, 5), (40, 50)])]
+    out = add_surplus(rows, season_fits(rows))
+    assert sum(r["surplus"] for r in out) == pytest.approx(0)
+    assert out[0]["expected"] > 1  # intercept applied to a $1 pick
+
+
+def test_no_intercept_matches_bid_times_rate_and_floors_dollar():
     rows = [{**pick(1, 30), "value": 30}, {**pick(2, 0), "value": 10}]
-    out = add_surplus(rows, season_rates(rows))
+    out = add_surplus(rows, no_intercept(season_rates(rows)))
     assert [r["expected"] for r in out] == [40, 0]
     assert [r["surplus"] for r in out] == [-10, 10]
-    assert sum(r["surplus"] for r in out) == 0
     assert out[1]["vor_per_dollar"] == 10
 
 
@@ -131,14 +152,14 @@ def test_merge_values_only_auction_years():
     snake_year = {"started": [started(2020, w, 9, 10) for w in range(1, 5)],
                   "draft": [draft_entry(9, 0, season=2020)], "owners": []}
     auction_year = {
-        "started": [started(2021, 1, 1, 30), started(2021, 1, 2, 5, team_id=2)],
-        "draft": [draft_entry(1, 40), draft_entry(2, 10, team_id=2)],
+        "started": [started(2021, 1, 1, 30), started(2021, 1, 2, 5, team_id=2), started(2021, 1, 3, 40)],
+        "draft": [draft_entry(1, 40), draft_entry(2, 10, team_id=2), draft_entry(3, 20)],
         "owners": [{"season": 2021, "team_id": 1, "owner": "AA"}, {"season": 2021, "team_id": 2, "owner": "BB"}],
     }
     picks_df, grades_df = merge_draft_value_partials([snake_year, auction_year])
     assert set(picks_df["Season"]) == {2021}
-    assert list(picks_df["Player"]) == ["P1", "P2"]
-    assert list(picks_df["Owner"]) == ["AA", "BB"]
+    assert list(picks_df["Player"]) == ["P3", "P1", "P2"]
+    assert list(picks_df["Owner"]) == ["AA", "AA", "BB"]
     assert picks_df["Surplus"].sum() == pytest.approx(0)
     assert set(grades_df["Season"]) == {2021, "All"}
     assert list(grades_df.columns) == GRADE_COLUMNS and set(grades_df["Signal"]) <= {"Positive", "Negative", "Noise"}

@@ -53,10 +53,32 @@ def season_rates(pick_rows):
     return {season: value[season] / spent[season] for season in spent}
 
 
-def add_surplus(pick_rows, rates):
-    out = []
+def season_fits(pick_rows):
+    """{season: (a, b)} from an OLS fit of value = a + b * bid per season."""
+    bids, values = defaultdict(list), defaultdict(list)
     for r in pick_rows:
-        expected = r["bid"] * rates[r["season"]]
+        bids[r["season"]].append(r["bid"])
+        values[r["season"]].append(r["value"])
+    fits = {}
+    for season in bids:
+        if len(set(bids[season])) < 2:
+            raise ValueError(f"cannot price {season}")
+        fit = statistics.linear_regression(bids[season], values[season])
+        fits[season] = (fit.intercept, fit.slope)
+    return fits
+
+
+def no_intercept(rates):
+    """{season: rate} -> {season: (0, rate)}, so add_surplus prices bid * rate."""
+    return {season: (0.0, rate) for season, rate in rates.items()}
+
+
+def add_surplus(rows, fits):
+    """fits: {season: (a, b)}; expected = a + b * bid."""
+    out = []
+    for r in rows:
+        a, b = fits[r["season"]]
+        expected = a + b * r["bid"]
         out.append({
             **r,
             "expected": expected,
@@ -106,17 +128,22 @@ def add_signal(grades, sds):
 
 # --- ESPN, cache and merge ------------------------------------------------
 
+def priced_picks(picks, partials):
+    """Auction picks with owner, credited VOR and surplus against their season's fit.
+    VOR is computed across every season because the replacement window rolls over."""
+    _, tagged, owners, _ = prepare_acquisitions(partials)
+    picks = [{**d, "owner": owners.get((d["season"], d["team_id"]), "??")} for d in picks]
+    rows = pick_values(picks, tagged)
+    return add_surplus(rows, season_fits(rows))
+
+
 def merge_draft_value_partials(partials):
-    """Acquisition partials -> (picks_df, grades_df). VOR is computed across
-    every season because the replacement window rolls over season boundaries."""
+    """Acquisition partials -> (picks_df, grades_df)."""
     picks = auction_picks([d for p in partials for d in p.get("draft", [])])
     if not picks:
         return pd.DataFrame(columns=PICK_COLUMNS), pd.DataFrame(columns=GRADE_COLUMNS)
 
-    _, tagged, owners, _ = prepare_acquisitions(partials)
-    picks = [{**d, "owner": owners.get((d["season"], d["team_id"]), "??")} for d in picks]
-    rows = pick_values(picks, tagged)
-    rows = add_surplus(rows, season_rates(rows))
+    rows = priced_picks(picks, partials)
 
     picks_df = pd.DataFrame([{
         "Season": r["season"], "Owner": r["owner"], "Player": r["player"], "Position": r["position"],
