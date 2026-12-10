@@ -4,28 +4,14 @@ from collections import defaultdict
 
 import pandas as pd
 
-from league_reports.box_score_cache import get_box_scores
 from league_reports.cache import get_or_compute_year
 from league_reports.espn_client import get_league
-from league_reports.player_value import add_vor, replacement_levels, started_player_weeks
-
-COUNTED_TIERS = {"NONE", "WINNERS_BRACKET"}
+from league_reports.player_value import add_vor, replacement_levels
+from league_reports.season_rows import counted_started_rows, owner_initials
 
 PICK_COLUMNS = ["Season", "Owner", "Player", "Position", "Bid", "Started Weeks",
                 "Started Points", "VOR", "Expected VOR", "Surplus", "VOR per $"]
 GRADE_COLUMNS = ["Season", "Owner", "Picks", "Spent", "VOR", "Expected VOR", "Surplus"]
-
-
-def counted_team_weeks(schedule):
-    """{week: {team_id}} for regular season and winners-bracket games only."""
-    counted = defaultdict(set)
-    for m in schedule:
-        if m.get("playoffTierType", "NONE") not in COUNTED_TIERS:
-            continue
-        for side in ("home", "away"):
-            if side in m:
-                counted[m["matchupPeriodId"]].add(m[side]["teamId"])
-    return dict(counted)
 
 
 def auction_picks(picks):
@@ -94,27 +80,13 @@ def manager_grades(pick_rows):
 
 # --- ESPN, cache and merge ------------------------------------------------
 
-def _owner_initials(team):
-    return f"{team.owners[0]['firstName'][0]}{team.owners[0]['lastName'][0]}" if team.owners else "??"
-
-
 def compute_draft_value_year(league_id, year, swid, espn_s2, current_year=None, bucket=None):
-    """JSON-safe partial for one season: counted started rows plus auction picks.
-    Completed weeks only; for the current season, weeks before currentMatchupPeriod."""
+    """JSON-safe partial for one season: counted started rows plus auction picks."""
     league = get_league(league_id, year, swid, espn_s2)
     is_closed_year = current_year is not None and year < current_year
-    schedule = league.espn_request.league_get(params={"view": "mMatchupScore"})["schedule"]
-    counted = counted_team_weeks(schedule)
+    started = counted_started_rows(league, league_id, year, is_closed_year, bucket)
 
-    started = []
-    for week in sorted(counted):
-        if not is_closed_year and week >= league.currentMatchupPeriod:
-            continue
-        week_is_closed = bucket is not None and (is_closed_year or week < league.currentMatchupPeriod)
-        box_scores = get_box_scores(league, league_id, year, week, bucket, is_closed=week_is_closed)
-        started += [r for r in started_player_weeks(year, week, box_scores) if r["team_id"] in counted[week]]
-
-    owners = {t.team_id: _owner_initials(t) for t in league.teams}
+    owners = {t.team_id: owner_initials(t) for t in league.teams}
     picks = auction_picks([
         {"season": year, "team_id": p.team.team_id, "owner": owners.get(p.team.team_id, "??"),
          "player_id": p.playerId, "player": p.playerName, "bid": p.bid_amount}

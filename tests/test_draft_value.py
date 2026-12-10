@@ -1,13 +1,13 @@
 """Auction draft valuation against inline picks and VOR rows (no ESPN, no S3)."""
 import pytest
 
+from league_reports.season_rows import counted_team_weeks
 from league_reports.reports.draft_value import (
     GRADE_COLUMNS,
     PICK_COLUMNS,
     merge_draft_value_partials,
     add_surplus,
     auction_picks,
-    counted_team_weeks,
     manager_grades,
     pick_values,
     season_rates,
