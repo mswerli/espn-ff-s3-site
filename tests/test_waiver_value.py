@@ -1,4 +1,5 @@
 """Waiver pickup valuation against inline transactions and VOR rows (no ESPN, no S3)."""
+from league_reports.acquisitions import pickups
 from league_reports.reports.draft_value import add_surplus
 import pytest
 
@@ -8,7 +9,6 @@ from league_reports.reports.waiver_value import (
     faab_rates,
     merge_waiver_value_partials,
     pickup_values,
-    pickups,
 )
 
 

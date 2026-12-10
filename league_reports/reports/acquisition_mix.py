@@ -4,11 +4,9 @@ from collections import defaultdict
 
 import pandas as pd
 
-from league_reports.acquisitions import DRAFT, OTHER, PICKUP, TRADE, acquisition_events, detect_trades, tag_sources
+from league_reports.acquisitions import DRAFT, OTHER, PICKUP, TRADE, pickups, prepare_acquisitions
 from league_reports.cache import get_or_compute_year
 from league_reports.espn_client import get_league
-from league_reports.player_value import add_vor, replacement_levels
-from league_reports.reports.waiver_value import pickups
 from league_reports.season_rows import owner_initials, roster_snapshots, season_box_scores, started_rows_from
 from league_reports.transaction_cache import get_transactions
 
@@ -63,20 +61,6 @@ def compute_acquisition_mix_year(league_id, year, swid, espn_s2, current_year=No
         "names": [{"player_id": pid, "name": league.player_map.get(pid, "")}
                   for pid in sorted({pid for r in rosters for pid in r["player_ids"]})],
     }
-
-
-def prepare_acquisitions(partials):
-    """(trades, tagged VOR rows, {(season, team_id): owner}, {player_id: name}) across all seasons."""
-    def gather(key):
-        return [r for p in partials for r in p.get(key, [])]
-
-    started = gather("started")
-    trades = detect_trades(gather("rosters"), gather("pickups"), gather("draft"))
-    events = acquisition_events(gather("draft"), gather("pickups"), trades)
-    tagged = tag_sources(add_vor(started, replacement_levels(started)), events)
-    owners = {(o["season"], o["team_id"]): o["owner"] for o in gather("owners")}
-    names = {n["player_id"]: n["name"] for n in gather("names")}
-    return trades, tagged, owners, names
 
 
 def merge_acquisition_mix_partials(partials):

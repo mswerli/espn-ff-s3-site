@@ -6,7 +6,10 @@ records are incomplete). See .claude/DESIGN-acquisition-mix.md.
 from bisect import bisect_right
 from collections import defaultdict
 
+from league_reports.player_value import add_vor, replacement_levels
+
 DRAFT, PICKUP, TRADE, OTHER = "Draft", "Waiver/FA", "Trade", "Other"
+PICKUP_TYPES = {"WAIVER": "Waiver", "FREEAGENT": "Free Agent"}
 
 
 def detect_trades(rosters, pickups, draft=()):
@@ -70,3 +73,35 @@ def tag_sources(started_rows, events):
         week, source = evs[idx - 1] if idx else (None, OTHER)
         out.append({**r, "source": source, "acquired_week": week})
     return out
+
+
+def pickups(transactions, season, owners, names):
+    """One row per ADD in an executed waiver/free-agent transaction."""
+    rows = []
+    for t in transactions:
+        if t["type"] not in PICKUP_TYPES or t["status"] != "EXECUTED":
+            continue
+        for i in t["items"]:
+            if i["type"] != "ADD":
+                continue
+            team_id = i["to_team_id"]
+            rows.append({
+                "season": season, "week": t["week"], "team_id": team_id,
+                "owner": owners.get(team_id, "??"), "player_id": i["player_id"],
+                "player": names.get(i["player_id"], ""), "type": PICKUP_TYPES[t["type"]], "bid": t["bid"],
+            })
+    return rows
+
+
+def prepare_acquisitions(partials):
+    """(trades, tagged VOR rows, {(season, team_id): owner}, {player_id: name}) across all seasons."""
+    def gather(key):
+        return [r for p in partials for r in p.get(key, [])]
+
+    started = gather("started")
+    trades = detect_trades(gather("rosters"), gather("pickups"), gather("draft"))
+    events = acquisition_events(gather("draft"), gather("pickups"), trades)
+    tagged = tag_sources(add_vor(started, replacement_levels(started)), events)
+    owners = {(o["season"], o["team_id"]): o["owner"] for o in gather("owners")}
+    names = {n["player_id"]: n["name"] for n in gather("names")}
+    return trades, tagged, owners, names

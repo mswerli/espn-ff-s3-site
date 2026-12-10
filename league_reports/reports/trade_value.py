@@ -4,8 +4,7 @@ from collections import defaultdict
 
 import pandas as pd
 
-from league_reports.acquisitions import TRADE
-from league_reports.reports.acquisition_mix import prepare_acquisitions
+from league_reports.acquisitions import TRADE, prepare_acquisitions
 
 SIDE_COLUMNS = ["Season", "Week", "Owner", "Partner", "Received", "Sent", "VOR Received", "VOR Sent", "Net"]
 GRADE_COLUMNS = ["Season", "Owner", "Trades", "VOR Received", "VOR Sent", "Net"]

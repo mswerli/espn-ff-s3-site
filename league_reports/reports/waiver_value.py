@@ -4,6 +4,7 @@ from collections import defaultdict
 
 import pandas as pd
 
+from league_reports.acquisitions import pickups
 from league_reports.cache import get_or_compute_year
 from league_reports.espn_client import get_league
 from league_reports.player_value import add_vor, replacement_levels
@@ -11,29 +12,9 @@ from league_reports.reports.draft_value import add_surplus, manager_grades, seas
 from league_reports.season_rows import counted_started_rows, owner_initials
 from league_reports.transaction_cache import get_transactions
 
-PICKUP_TYPES = {"WAIVER": "Waiver", "FREEAGENT": "Free Agent"}
-
 PICKUP_COLUMNS = ["Season", "Week", "Owner", "Player", "Position", "Type", "Bid", "Started Weeks",
                   "Started Points", "VOR", "Expected VOR", "Surplus", "VOR per $"]
 GRADE_COLUMNS = ["Season", "Owner", "Pickups", "Spent", "VOR", "Expected VOR", "Surplus"]
-
-
-def pickups(transactions, season, owners, names):
-    """One row per ADD in an executed waiver/free-agent transaction."""
-    rows = []
-    for t in transactions:
-        if t["type"] not in PICKUP_TYPES or t["status"] != "EXECUTED":
-            continue
-        for i in t["items"]:
-            if i["type"] != "ADD":
-                continue
-            team_id = i["to_team_id"]
-            rows.append({
-                "season": season, "week": t["week"], "team_id": team_id,
-                "owner": owners.get(team_id, "??"), "player_id": i["player_id"],
-                "player": names.get(i["player_id"], ""), "type": PICKUP_TYPES[t["type"]], "bid": t["bid"],
-            })
-    return rows
 
 
 def _stint_ends(pickup_rows):
