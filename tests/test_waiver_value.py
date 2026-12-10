@@ -109,6 +109,7 @@ def test_merge_end_to_end():
     assert list(pickups_df["VOR"]) == [20, -6]
     assert list(pickups_df["Surplus"]) == pytest.approx([0, -6])
     assert list(pickups_df["Owner"]) == ["AA", "BB"]
+    assert list(grades_df.columns) == GRADE_COLUMNS and "Avg Surplus" in GRADE_COLUMNS
     assert set(grades_df["Season"]) == {2024, "All"}
 
 

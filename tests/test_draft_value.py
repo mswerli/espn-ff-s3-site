@@ -6,11 +6,13 @@ from league_reports.reports.draft_value import (
     GRADE_COLUMNS,
     PICK_COLUMNS,
     merge_draft_value_partials,
+    add_signal,
     add_surplus,
     auction_picks,
     manager_grades,
     pick_values,
     season_rates,
+    surplus_sds,
 )
 
 
@@ -97,6 +99,25 @@ def test_manager_grades_per_season_and_all():
     assert [g["surplus"] for g in grades] == sorted((g["surplus"] for g in grades), reverse=True)
 
 
+def test_surplus_sds_per_season_and_all():
+    rows = [{"season": 2023, "surplus": 1}, {"season": 2023, "surplus": 3}, {"season": 2024, "surplus": 5}]
+    sds = surplus_sds(rows)
+    assert sds[2023] == pytest.approx(2 ** 0.5)
+    assert sds[2024] is None
+    assert sds["All"] == pytest.approx(2.0)
+
+
+def grade(surplus, picks=4, season=2024):
+    return {"season": season, "owner": "AA", "picks": picks, "surplus": surplus}
+
+
+def test_add_signal_flags_at_two_se():
+    # SD 5, n 4 -> SE 10, bar 20
+    out = add_signal([grade(20), grade(-20), grade(19.9), grade(5, season=2023)], {2024: 5.0, 2023: None})
+    assert [g["signal"] for g in out] == ["Positive", "Negative", "Noise", "Noise"]
+    assert out[0]["avg_surplus"] == 5
+
+
 def started(season, week, player_id, points, team_id=1, position="RB"):
     return {"season": season, "week": week, "team_id": team_id, "player_id": player_id,
             "name": f"P{player_id}", "position": position, "points": points}
@@ -120,6 +141,7 @@ def test_merge_values_only_auction_years():
     assert list(picks_df["Owner"]) == ["AA", "BB"]
     assert picks_df["Surplus"].sum() == pytest.approx(0)
     assert set(grades_df["Season"]) == {2021, "All"}
+    assert list(grades_df.columns) == GRADE_COLUMNS and set(grades_df["Signal"]) <= {"Positive", "Negative", "Noise"}
 
 
 def test_merge_empty_draft_keeps_columns():

@@ -1,5 +1,8 @@
 """Trade value: started VOR each side got from the players it received.
-See .claude/DESIGN-trade-value.md (incl. the trading-from-surplus caveat)."""
+
+A descriptive log, not a grade: net trade VOR barely tracks whether a team
+improved (r=0.07 with all-play change, sign disagrees 55%). See
+.claude/DESIGN-trade-value.md (incl. the trading-from-surplus caveat)."""
 from collections import defaultdict
 
 import pandas as pd
@@ -36,7 +39,7 @@ def trade_sides(trades, tagged_rows, owners, names):
 
 
 def trade_grades(sides):
-    """Per-owner totals per season plus "All", best net first."""
+    """Per-owner totals per season plus "All", ordered by season then owner (a log, not a ranking)."""
     totals = defaultdict(lambda: {"trades": 0, "vor_received": 0.0, "vor_sent": 0.0, "net": 0.0})
     for s in sides:
         for season in (s["season"], "All"):
@@ -45,7 +48,7 @@ def trade_grades(sides):
             for k in ("vor_received", "vor_sent", "net"):
                 t[k] += s[k]
     grades = [{"season": s, "owner": o, **t} for (s, o), t in totals.items()]
-    return sorted(grades, key=lambda g: g["net"], reverse=True)
+    return sorted(grades, key=lambda g: (str(g["season"]), g["owner"]))
 
 
 def merge_trade_value_partials(partials):

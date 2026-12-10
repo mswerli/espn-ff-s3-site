@@ -63,7 +63,8 @@ def test_trade_grades():
     grades = trade_grades(sides)
     by_key = {(g["season"], g["owner"]): g for g in grades}
     assert by_key[("All", "AA")]["trades"] == 2 and by_key[("All", "AA")]["net"] == 4
-    assert [g["net"] for g in grades] == sorted((g["net"] for g in grades), reverse=True)
+    assert [(g["season"], g["owner"]) for g in grades] == [(2023, "AA"), (2024, "AA"), (2024, "BB"),
+                                                          ("All", "AA"), ("All", "BB")]
 
 
 def test_merge_end_to_end():

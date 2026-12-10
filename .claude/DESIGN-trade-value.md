@@ -32,7 +32,7 @@ Two rows per trade (one per side) in `trade_value.csv`, plus `trade_manager_grad
   - `trade_sides(trades, tagged_vor_rows, owners, names)` returns one row per side:
     - `{season, week, owner, partner, received: [names], sent: [names], vor_received, vor_sent, net}`;
     - received VOR is the sum of tagged rows with `source == "Trade"`, the same team, player and season, and `acquired_week == trade week`.
-  - `trade_grades(sides)` returns per-owner rows for each season plus `All`: trades, VOR received, VOR sent and net, sorted by net.
+  - `trade_grades(sides)` returns per-owner rows for each season plus `All`: trades, VOR received, VOR sent and net, ordered by season then owner (see Validity).
 - **Names:** the `acquisition_mix` partial gains `names: [{player_id, name}]` for every rostered player that season, from `league.player_map`.
   - Nothing is deployed yet, so no S3 cache exists to invalidate.
 - New `tests/test_trade_value.py`; small additions to `tests/test_acquisitions.py`.
@@ -55,7 +55,7 @@ Two rows per trade (one per side) in `trade_value.csv`, plus `trade_manager_grad
    - only starts by the receiver count, and only from the trade week;
    - a trade-back ends the first stint, so the second trade gets only the later weeks;
    - a 2-for-1 trade lists the player names on each side.
-3. `trade_grades`: per-season and `All` totals; sorted by net.
+3. `trade_grades`: per-season and `All` totals; ordered by season then owner.
 4. `merge_trade_value_partials`:
    - a tiny end-to-end case;
    - no trades → empty DataFrames that keep their columns.
@@ -72,3 +72,10 @@ The existing tests pass unchanged, apart from the added `acquired_week` field. `
 - **Scope:** `acquired_week` reuses 6a's attribution, so there is no new stint logic. The trade value is just a filter and a sum over tagged rows.
 - **One load for two reports** avoids duplicate ESPN calls and a second cache.
 - **The surplus caveat** is recorded above and reflected in the output columns; the fuller fix is deferred, per the user.
+
+## Validity (panel round 3, 2026-12-09)
+Net trade VOR is a descriptive log, not a grade:
+- r=0.07 with the change in a team's all-play record after the trade;
+- the sign disagrees 55% of the time.
+
+Trade grades are therefore ordered by season and owner, not ranked. `trade_manager_grades.csv` should be dropped when Lambda steps are next changed. F10 (marginal lineup value, which needs bench points) is the real fix.

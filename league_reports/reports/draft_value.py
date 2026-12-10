@@ -1,5 +1,7 @@
 """Auction draft value: each pick's started VOR vs. what its price should buy.
 See .claude/DESIGN-draft-value.md."""
+import math
+import statistics
 from collections import defaultdict
 
 import pandas as pd
@@ -9,7 +11,7 @@ from league_reports.reports.acquisition_mix import load_acquisition_partials, lo
 
 PICK_COLUMNS = ["Season", "Owner", "Player", "Position", "Bid", "Started Weeks",
                 "Started Points", "VOR", "Expected VOR", "Surplus", "VOR per $"]
-GRADE_COLUMNS = ["Season", "Owner", "Picks", "Spent", "VOR", "Expected VOR", "Surplus"]
+GRADE_COLUMNS = ["Season", "Owner", "Picks", "Spent", "VOR", "Expected VOR", "Surplus", "Avg Surplus", "Signal"]
 
 
 def auction_picks(picks):
@@ -78,6 +80,30 @@ def manager_grades(pick_rows):
     return sorted(grades, key=lambda g: g["surplus"], reverse=True)
 
 
+def surplus_sds(rows):
+    """{season: sample SD of per-acquisition surplus}, plus "All"; None with fewer than 2 rows."""
+    by_season = defaultdict(list)
+    for r in rows:
+        by_season[r["season"]].append(r["surplus"])
+        by_season["All"].append(r["surplus"])
+    return {s: statistics.stdev(v) if len(v) > 1 else None for s, v in by_season.items()}
+
+
+def add_signal(grades, sds):
+    """Adds avg_surplus and signal: Positive/Negative when |surplus| >= 2*SE
+    (SE = league SD * sqrt(n)), else Noise."""
+    out = []
+    for g in grades:
+        sd = sds.get(g["season"])
+        se = sd * math.sqrt(g["picks"]) if sd is not None else None
+        if se is None or abs(g["surplus"]) < 2 * se:
+            signal = "Noise"
+        else:
+            signal = "Positive" if g["surplus"] > 0 else "Negative"
+        out.append({**g, "avg_surplus": g["surplus"] / g["picks"], "signal": signal})
+    return out
+
+
 # --- ESPN, cache and merge ------------------------------------------------
 
 def merge_draft_value_partials(partials):
@@ -102,7 +128,8 @@ def merge_draft_value_partials(partials):
     grades_df = pd.DataFrame([{
         "Season": g["season"], "Owner": g["owner"], "Picks": g["picks"], "Spent": g["spent"],
         "VOR": round(g["value"], 2), "Expected VOR": round(g["expected"], 2), "Surplus": round(g["surplus"], 2),
-    } for g in manager_grades(rows)], columns=GRADE_COLUMNS)
+        "Avg Surplus": round(g["avg_surplus"], 2), "Signal": g["signal"],
+    } for g in add_signal(manager_grades(rows), surplus_sds(rows))], columns=GRADE_COLUMNS)
     return picks_df, grades_df
 
 

@@ -6,11 +6,11 @@ import pandas as pd
 
 from league_reports.acquisitions import PICKUP, prepare_acquisitions
 from league_reports.reports.acquisition_mix import load_acquisition_partials, load_acquisition_partials_cached
-from league_reports.reports.draft_value import add_surplus, manager_grades, season_rates
+from league_reports.reports.draft_value import add_signal, add_surplus, manager_grades, season_rates, surplus_sds
 
 PICKUP_COLUMNS = ["Season", "Week", "Owner", "Player", "Position", "Type", "Bid", "Started Weeks",
                   "Started Points", "VOR", "Expected VOR", "Surplus", "VOR per $"]
-GRADE_COLUMNS = ["Season", "Owner", "Pickups", "Spent", "VOR", "Expected VOR", "Surplus"]
+GRADE_COLUMNS = ["Season", "Owner", "Pickups", "Spent", "VOR", "Expected VOR", "Surplus", "Avg Surplus", "Signal"]
 
 
 def pickup_values(pickup_rows, tagged_rows):
@@ -69,7 +69,8 @@ def merge_waiver_value_partials(partials):
     grades_df = pd.DataFrame([{
         "Season": g["season"], "Owner": g["owner"], "Pickups": g["picks"], "Spent": g["spent"],
         "VOR": round(g["value"], 2), "Expected VOR": round(g["expected"], 2), "Surplus": round(g["surplus"], 2),
-    } for g in manager_grades(rows)], columns=GRADE_COLUMNS)
+        "Avg Surplus": round(g["avg_surplus"], 2), "Signal": g["signal"],
+    } for g in add_signal(manager_grades(rows), surplus_sds(rows))], columns=GRADE_COLUMNS)
     return pickups_df, grades_df
 
 
