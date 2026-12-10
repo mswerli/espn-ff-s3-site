@@ -1,6 +1,15 @@
 """Waiver pickup valuation against inline transactions and VOR rows (no ESPN, no S3)."""
 from league_reports.reports.draft_value import add_surplus
-from league_reports.reports.waiver_value import faab_rates, pickup_values, pickups
+import pytest
+
+from league_reports.reports.waiver_value import (
+    GRADE_COLUMNS,
+    PICKUP_COLUMNS,
+    faab_rates,
+    merge_waiver_value_partials,
+    pickup_values,
+    pickups,
+)
 
 
 def add(player_id, team_id):
@@ -65,3 +74,27 @@ def test_free_pickup_surplus_is_its_vor():
     paid, free = add_surplus(rows, faab_rates(rows))
     assert paid["surplus"] == 0
     assert free["surplus"] == 50
+
+
+def started(season, week, player_id, points, team_id=1, position="WR"):
+    return {"season": season, "week": week, "team_id": team_id, "player_id": player_id,
+            "name": f"P{player_id}", "position": position, "points": points}
+
+
+def test_merge_end_to_end():
+    prior = {"started": [started(2023, w, 9, 10) for w in range(1, 5)], "pickups": []}
+    season = {
+        "started": [started(2024, 3, 1, 30), started(2024, 3, 2, 4, team_id=2)],
+        "pickups": [pickup(1, 3, bid=10), pickup(2, 3, team_id=2, bid=0)],
+    }
+    pickups_df, grades_df = merge_waiver_value_partials([prior, season])
+    assert list(pickups_df["Player"]) == ["P1", "P2"]
+    assert list(pickups_df["VOR"]) == [20, -6]
+    assert list(pickups_df["Surplus"]) == pytest.approx([0, -6])
+    assert set(grades_df["Season"]) == {2024, "All"}
+
+
+def test_merge_no_pickups_keeps_columns():
+    pickups_df, grades_df = merge_waiver_value_partials([{"started": [], "pickups": []}])
+    assert pickups_df.empty and list(pickups_df.columns) == PICKUP_COLUMNS
+    assert grades_df.empty and list(grades_df.columns) == GRADE_COLUMNS
