@@ -6,7 +6,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from league_reports.config import get_credentials, get_league_config, output_path
+from league_reports.config import get_credentials, get_owner_map, get_league_config, output_path
 from league_reports.reports.acquisition_mix import load_acquisition_partials
 from league_reports.reports.player_projections import merge_player_projections_partials
 
@@ -23,6 +23,7 @@ def main():
         current_year=current_year,
         swid=creds['swid'],
         espn_s2=creds['espn_s2'],
+        owner_map=get_owner_map(),
     )
     out = output_path('player_projections.csv')
     merge_player_projections_partials(partials, current_year).to_csv(out, index=False)

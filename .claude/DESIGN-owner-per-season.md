@@ -63,3 +63,12 @@ Wherever possible, labels are applied at merge time, so cached years need no rec
 - **Data loss:** replacing the S3 copy drops the real names it holds. Nothing in code reads them after this change. Upload only with the user's OK; the local file is regenerated.
 - The commits are separable: commit 1 fixes the reported bug, and commit 2 fixes capitalization and the DK split.
 - Deploy, the S3 config upload and the Lambda re-run are separate steps, each needing an OK.
+
+## Commit 2 results (2026-12-10)
+- The acquisition loaders relabel `owners` partials with the map (`relabel_owners`). Draft, waiver and acquisition-mix builders, the Lambda steps and the scripts pass `owner_map`. No cache bump.
+- head_to_head_v2 partials are keyed by team ID with `season`, and labelled at merge. Cache renamed to `head_to_head_by_team`.
+- records_v2 entries carry `team_id`, labelled at merge. Cache renamed to `records_by_team`.
+- Weekly summary v2 and payouts use `espn_initials` (uppercased) without the map. They cover only the current season and recompute rows each run, so there is nothing to merge across seasons. The no-owner label changes from "N/A" to "??".
+- The v1 reports use `espn_initials`. owner_habits (v1, on demand) still keys by ESPN account, so DK's two accounts show as two "DK" rows. Left as a known limitation.
+- scripts/compare_v2.py will now show label differences between v1 and v2 by design.
+- Verified on real data: head-to-head all-time W/L matches history for every owner (CC 109–80, CR 65–88, DK 103–89, GF 7–20, MD 7–7, WM 2–11), with no lowercase labels.

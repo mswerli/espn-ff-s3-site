@@ -233,12 +233,12 @@ def merge_draft_price_partials(partials, closed_before=None):
     return curve_df, fits_df
 
 
-def build_draft_value_v2(league_id, years, current_year, swid, espn_s2):
+def build_draft_value_v2(league_id, years, current_year, swid, espn_s2, owner_map=None):
     """Local, uncached path."""
-    return merge_draft_value_partials(load_acquisition_partials(league_id, years, current_year, swid, espn_s2))
+    return merge_draft_value_partials(load_acquisition_partials(league_id, years, current_year, swid, espn_s2, owner_map))
 
 
-def build_draft_value_v2_cached(league_id, years, current_year, swid, espn_s2, bucket):
+def build_draft_value_v2_cached(league_id, years, current_year, swid, espn_s2, bucket, owner_map=None):
     """Lambda path: shares the cached acquisition partials."""
     return merge_draft_value_partials(
-        load_acquisition_partials_cached(league_id, years, current_year, swid, espn_s2, bucket))
+        load_acquisition_partials_cached(league_id, years, current_year, swid, espn_s2, bucket, owner_map))

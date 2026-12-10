@@ -36,6 +36,7 @@ import pandas as pd
 from league_reports.box_score_cache import get_box_scores
 from league_reports.cache import get_or_compute_year
 from league_reports.espn_client import get_league
+from league_reports.owners import espn_initials, owner_label
 
 _SENTINEL_HIGH = {"owner": "", "points": 0, "year": 0, "week": 0}
 _SENTINEL_LOW = {"owner": "", "points": float('inf'), "year": 0, "week": 0}
@@ -59,10 +60,7 @@ def compute_records_year(league_id, year, swid, espn_s2, current_year=None, buck
     every other _v2 report module's split of responsibility."""
     league = get_league(league_id, year, swid, espn_s2)
 
-    team_id_to_owner = {
-        team.team_id: f"{team.owners[0]['firstName'][0]}{team.owners[0]['lastName'][0]}"
-        for team in league.teams
-    }
+    team_id_to_owner = {team.team_id: espn_initials(team.owners) for team in league.teams}
 
     team_game_high = dict(_SENTINEL_HIGH)
     team_game_low = dict(_SENTINEL_LOW)
@@ -89,9 +87,9 @@ def compute_records_year(league_id, year, swid, espn_s2, current_year=None, buck
                 owner = team_id_to_owner.get(team_id, "??")
 
                 if score > team_game_high["points"]:
-                    team_game_high = {"owner": owner, "points": score, "year": year, "week": week}
+                    team_game_high = {"owner": owner, "team_id": team_id, "points": score, "year": year, "week": week}
                 if score < team_game_low["points"]:
-                    team_game_low = {"owner": owner, "points": score, "year": year, "week": week}
+                    team_game_low = {"owner": owner, "team_id": team_id, "points": score, "year": year, "week": week}
 
             for team_id, players in [(box['home_team_id'], box['home_lineup']), (box['away_team_id'], box['away_lineup'])]:
                 owner = team_id_to_owner.get(team_id, "??")
@@ -104,12 +102,12 @@ def compute_records_year(league_id, year, swid, espn_s2, current_year=None, buck
 
                     if pts > player_game_high["points"]:
                         player_game_high = {
-                            "name": name, "owner": owner, "points": pts, "year": year, "week": week
+                            "name": name, "owner": owner, "team_id": team_id, "points": pts, "year": year, "week": week
                         }
 
                     if pos and (pos not in player_game_high_by_pos or pts > player_game_high_by_pos[pos]["points"]):
                         player_game_high_by_pos[pos] = {
-                            "name": name, "owner": owner, "points": pts, "year": year, "week": week
+                            "name": name, "owner": owner, "team_id": team_id, "points": pts, "year": year, "week": week
                         }
 
     return {
@@ -120,7 +118,7 @@ def compute_records_year(league_id, year, swid, espn_s2, current_year=None, buck
     }
 
 
-def merge_records_partials(year_partials):
+def merge_records_partials(year_partials, owner_map=None):
     """Combines compute_records_year() results, in the same ascending-year
     order v1's single pass would have visited them in - ties keep whichever
     year compares first, matching v1's `>`/`<` (not `>=`/`<=`) exactly."""
@@ -141,22 +139,25 @@ def merge_records_partials(year_partials):
             if pos not in player_game_high_by_pos or rec["points"] > player_game_high_by_pos[pos]["points"]:
                 player_game_high_by_pos[pos] = rec
 
+    def owner(rec):
+        return owner_label(owner_map, rec["year"], rec.get("team_id"), rec["owner"]) if rec["owner"] else ""
+
     records = [
-        {"Category": "Team Game", "Record": "Most Points", "Owner": team_game_high["owner"], "Detail": "", "Points": round(team_game_high["points"], 2), "Year": team_game_high["year"], "Week": team_game_high["week"]},
-        {"Category": "Team Game", "Record": "Least Points", "Owner": team_game_low["owner"], "Detail": "", "Points": round(team_game_low["points"], 2), "Year": team_game_low["year"], "Week": team_game_low["week"]},
-        {"Category": "Single Game", "Record": "Top Player", "Owner": player_game_high["owner"], "Detail": player_game_high["name"], "Points": round(player_game_high["points"], 2), "Year": player_game_high["year"], "Week": player_game_high["week"]},
+        {"Category": "Team Game", "Record": "Most Points", "Owner": owner(team_game_high), "Detail": "", "Points": round(team_game_high["points"], 2), "Year": team_game_high["year"], "Week": team_game_high["week"]},
+        {"Category": "Team Game", "Record": "Least Points", "Owner": owner(team_game_low), "Detail": "", "Points": round(team_game_low["points"], 2), "Year": team_game_low["year"], "Week": team_game_low["week"]},
+        {"Category": "Single Game", "Record": "Top Player", "Owner": owner(player_game_high), "Detail": player_game_high["name"], "Points": round(player_game_high["points"], 2), "Year": player_game_high["year"], "Week": player_game_high["week"]},
     ]
 
     for pos, rec in player_game_high_by_pos.items():
         records.append({
-            "Category": "Single Game", "Record": f"Top {pos}", "Owner": rec["owner"], "Detail": rec["name"],
+            "Category": "Single Game", "Record": f"Top {pos}", "Owner": owner(rec), "Detail": rec["name"],
             "Points": round(rec["points"], 2), "Year": rec["year"], "Week": rec["week"]
         })
 
     return pd.DataFrame(records)
 
 
-def build_records_v2(league_id, years, swid, espn_s2):
+def build_records_v2(league_id, years, swid, espn_s2, owner_map=None):
     """Convenience wrapper: compute_records_year() for every year, fresh,
     no cache - what build_records() does. Kept for direct comparison
     against v1 (scripts/compare_v2.py) and for any caller without a bucket."""
@@ -168,13 +169,13 @@ def build_records_v2(league_id, years, swid, espn_s2):
         except Exception as e:
             print(f"Failed to load {year}: {e}")
             continue
-    return merge_records_partials(partials)
+    return merge_records_partials(partials, owner_map)
 
 
-def build_records_v2_cached(league_id, years, current_year, swid, espn_s2, bucket):
+def build_records_v2_cached(league_id, years, current_year, swid, espn_s2, bucket, owner_map=None):
     """The production path (DESIGN.md decision #10a): closed years
     (year < current_year) are read from
-    s3://<bucket>/leagues/<league_id>/cache/records/<year>.json if present,
+    s3://<bucket>/leagues/<league_id>/cache/records_by_team/<year>.json if present,
     computed+cached once on a miss; the current year is always computed
     fresh, its already-played weeks going through box_score_cache so a
     mid-season re-run doesn't re-fetch them either."""
@@ -186,7 +187,7 @@ def build_records_v2_cached(league_id, years, current_year, swid, espn_s2, bucke
             partial = get_or_compute_year(
                 bucket=bucket,
                 league_id=league_id,
-                report="records",
+                report="records_by_team",  # entries carry team_id since 2026-12-10
                 year=year,
                 is_closed=is_closed,
                 compute_fn=lambda y=year: compute_records_year(
@@ -197,4 +198,4 @@ def build_records_v2_cached(league_id, years, current_year, swid, espn_s2, bucke
             print(f"Failed to load {year}: {e}")
             continue
         partials.append(partial)
-    return merge_records_partials(partials)
+    return merge_records_partials(partials, owner_map)

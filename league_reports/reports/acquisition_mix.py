@@ -7,6 +7,7 @@ import pandas as pd
 from league_reports.acquisitions import DRAFT, OTHER, PICKUP, TRADE, pickups, prepare_acquisitions
 from league_reports.cache import get_or_compute_year
 from league_reports.espn_client import get_league
+from league_reports.owners import owner_label
 from league_reports.season_rows import owner_initials, roster_snapshots, season_box_scores, started_rows_from
 from league_reports.transaction_cache import get_transactions
 
@@ -76,7 +77,13 @@ def merge_acquisition_mix_partials(partials):
     } for r in source_mix(tagged, owners)], columns=MIX_COLUMNS)
 
 
-def load_acquisition_partials(league_id, years, current_year, swid, espn_s2):
+def relabel_owners(partials, owner_map):
+    """Applies owner_map.json to each partial's owners, so cached seasons pick up map edits."""
+    return [{**p, "owners": [{**o, "owner": owner_label(owner_map, o["season"], o["team_id"], o["owner"])}
+                             for o in p.get("owners", [])]} for p in partials]
+
+
+def load_acquisition_partials(league_id, years, current_year, swid, espn_s2, owner_map=None):
     """Local, uncached path. Shared by the acquisition mix, draft, waiver and trade value reports."""
     partials = []
     for year in years:
@@ -85,10 +92,10 @@ def load_acquisition_partials(league_id, years, current_year, swid, espn_s2):
             partials.append(compute_acquisition_mix_year(league_id, year, swid, espn_s2, current_year=current_year))
         except Exception as e:
             print(f"Failed to load {year}: {e}")
-    return partials
+    return relabel_owners(partials, owner_map)
 
 
-def load_acquisition_partials_cached(league_id, years, current_year, swid, espn_s2, bucket):
+def load_acquisition_partials_cached(league_id, years, current_year, swid, espn_s2, bucket, owner_map=None):
     """Lambda path: closed seasons cached forever, current season always recomputed."""
     partials = []
     for year in years:
@@ -101,4 +108,4 @@ def load_acquisition_partials_cached(league_id, years, current_year, swid, espn_
             ))
         except Exception as e:
             print(f"Failed to load {year}: {e}")
-    return partials
+    return relabel_owners(partials, owner_map)

@@ -7,7 +7,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from league_reports.config import get_credentials, get_league_config, output_path, year_range
+from league_reports.config import get_credentials, get_owner_map, get_league_config, output_path, year_range
 from league_reports.reports.acquisition_mix import load_acquisition_partials
 from league_reports.reports.draft_value import merge_draft_price_partials, merge_draft_value_partials
 
@@ -23,6 +23,7 @@ def main():
         current_year=current_year,
         swid=creds['swid'],
         espn_s2=creds['espn_s2'],
+        owner_map=get_owner_map(),
     )
     picks_df, grades_df = merge_draft_value_partials(partials)
     curve_df, fits_df = merge_draft_price_partials(partials, closed_before=current_year)

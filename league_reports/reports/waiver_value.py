@@ -95,12 +95,12 @@ def merge_waiver_value_partials(partials):
     return pickups_df, grades_df
 
 
-def build_waiver_value_v2(league_id, years, current_year, swid, espn_s2):
+def build_waiver_value_v2(league_id, years, current_year, swid, espn_s2, owner_map=None):
     """Local, uncached path."""
-    return merge_waiver_value_partials(load_acquisition_partials(league_id, years, current_year, swid, espn_s2))
+    return merge_waiver_value_partials(load_acquisition_partials(league_id, years, current_year, swid, espn_s2, owner_map))
 
 
-def build_waiver_value_v2_cached(league_id, years, current_year, swid, espn_s2, bucket):
+def build_waiver_value_v2_cached(league_id, years, current_year, swid, espn_s2, bucket, owner_map=None):
     """Lambda path: shares the cached acquisition partials."""
     return merge_waiver_value_partials(
-        load_acquisition_partials_cached(league_id, years, current_year, swid, espn_s2, bucket))
+        load_acquisition_partials_cached(league_id, years, current_year, swid, espn_s2, bucket, owner_map))

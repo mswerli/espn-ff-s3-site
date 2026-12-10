@@ -243,7 +243,7 @@ def _step_weekly_summary(league_config, payouts_config, creds, bucket):
     _upload_json(winners, "weekly_payout_winners.json", bucket)
 
 
-def _step_head_to_head_v2(league_config, creds, bucket):
+def _step_head_to_head_v2(league_config, owner_map, creds, bucket):
     league_id = league_config["league_id"]
     df = build_head_to_head_v2_cached(
         league_id=league_id,
@@ -252,6 +252,7 @@ def _step_head_to_head_v2(league_config, creds, bucket):
         swid=creds["swid"],
         espn_s2=creds["espn_s2"],
         bucket=bucket,
+        owner_map=owner_map,
     )
     _upload_csv(df, "head_to_head_lifetime.csv", bucket)
 
@@ -272,7 +273,7 @@ def _step_advanced_history_v2(league_config, owner_map, creds, bucket):
     _upload_csv(df, "advanced_team_metrics.csv", bucket, skip_if_empty=True)
 
 
-def _step_records_v2(league_config, creds, bucket):
+def _step_records_v2(league_config, owner_map, creds, bucket):
     league_id = league_config["league_id"]
     df = build_records_v2_cached(
         league_id=league_id,
@@ -281,12 +282,13 @@ def _step_records_v2(league_config, creds, bucket):
         swid=creds["swid"],
         espn_s2=creds["espn_s2"],
         bucket=bucket,
+        owner_map=owner_map,
     )
     _upload_csv(df, "all_time_records.csv", bucket)
 
 
 
-def _step_draft_value(league_config, creds, bucket):
+def _step_draft_value(league_config, owner_map, creds, bucket):
     picks_df, grades_df = build_draft_value_v2_cached(
         league_id=league_config["league_id"],
         years=year_range(league_config, span="box_score"),
@@ -294,12 +296,13 @@ def _step_draft_value(league_config, creds, bucket):
         swid=creds["swid"],
         espn_s2=creds["espn_s2"],
         bucket=bucket,
+        owner_map=owner_map,
     )
     _upload_csv(picks_df, "draft_pick_value.csv", bucket)
     _upload_csv(grades_df, "draft_manager_grades.csv", bucket)
 
 
-def _step_waiver_value(league_config, creds, bucket):
+def _step_waiver_value(league_config, owner_map, creds, bucket):
     pickups_df, grades_df = build_waiver_value_v2_cached(
         league_id=league_config["league_id"],
         years=year_range(league_config, span="box_score"),
@@ -307,12 +310,13 @@ def _step_waiver_value(league_config, creds, bucket):
         swid=creds["swid"],
         espn_s2=creds["espn_s2"],
         bucket=bucket,
+        owner_map=owner_map,
     )
     _upload_csv(pickups_df, "waiver_pickup_value.csv", bucket)
     _upload_csv(grades_df, "waiver_manager_grades.csv", bucket)
 
 
-def _step_acquisition_mix(league_config, creds, bucket):
+def _step_acquisition_mix(league_config, owner_map, creds, bucket):
     partials = load_acquisition_partials_cached(
         league_id=league_config["league_id"],
         years=year_range(league_config, span="box_score"),
@@ -320,6 +324,7 @@ def _step_acquisition_mix(league_config, creds, bucket):
         swid=creds["swid"],
         espn_s2=creds["espn_s2"],
         bucket=bucket,
+        owner_map=owner_map,
     )
     _upload_csv(merge_acquisition_mix_partials(partials), "team_acquisition_mix.csv", bucket)
     sides_df, grades_df = merge_trade_value_partials(partials)
@@ -479,19 +484,19 @@ STEPS = {
     "weekly_summary": lambda league_config, owner_map, payouts_config, creds, bucket, year:
         _step_weekly_summary(league_config, payouts_config, creds, bucket),
     "head_to_head_v2": lambda league_config, owner_map, payouts_config, creds, bucket, year:
-        _step_head_to_head_v2(league_config, creds, bucket),
+        _step_head_to_head_v2(league_config, owner_map, creds, bucket),
     "advanced_history_v2": lambda league_config, owner_map, payouts_config, creds, bucket, year:
         _step_advanced_history_v2(league_config, owner_map, creds, bucket),
     "records_v2": lambda league_config, owner_map, payouts_config, creds, bucket, year:
-        _step_records_v2(league_config, creds, bucket),
+        _step_records_v2(league_config, owner_map, creds, bucket),
     "weekly_summary_v2": lambda league_config, owner_map, payouts_config, creds, bucket, year:
         _step_weekly_summary_v2(league_config, payouts_config, creds, bucket, year=year),
     "draft_value": lambda league_config, owner_map, payouts_config, creds, bucket, year:
-        _step_draft_value(league_config, creds, bucket),
+        _step_draft_value(league_config, owner_map, creds, bucket),
     "waiver_value": lambda league_config, owner_map, payouts_config, creds, bucket, year:
-        _step_waiver_value(league_config, creds, bucket),
+        _step_waiver_value(league_config, owner_map, creds, bucket),
     "acquisition_mix": lambda league_config, owner_map, payouts_config, creds, bucket, year:
-        _step_acquisition_mix(league_config, creds, bucket),
+        _step_acquisition_mix(league_config, owner_map, creds, bucket),
 }
 
 STEP_LABELS = {

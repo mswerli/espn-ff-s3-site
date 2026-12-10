@@ -4,6 +4,7 @@ from collections import defaultdict
 import pandas as pd
 
 from league_reports.espn_client import get_league
+from league_reports.owners import espn_initials
 
 
 def build_records(league_id, years, swid, espn_s2):
@@ -27,7 +28,7 @@ def build_records(league_id, years, swid, espn_s2):
             continue
 
         team_id_to_owner = {
-            team.team_id: f"{team.owners[0]['firstName'][0]}{team.owners[0]['lastName'][0]}"
+            team.team_id: espn_initials(team.owners)
             for team in league.teams
         }
 
