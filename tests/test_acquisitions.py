@@ -16,10 +16,15 @@ def started(week, team_id, player_id, season=2024):
 
 
 def test_roster_snapshots_include_bench_and_both_sides():
+    def lp(player_id, slot, position="QB", points=5.0):
+        return {"player_id": player_id, "slot_position": slot, "position": position, "points": points}
     box = {"home_team_id": 1, "away_team_id": 2,
-           "home_lineup": [{"player_id": 11, "slot_position": "QB"}, {"player_id": 12, "slot_position": "BE"}],
-           "away_lineup": [{"player_id": 21, "slot_position": "IR"}]}
-    assert roster_snapshots(2024, {3: [box]}) == [snap(3, 1, [11, 12]), snap(3, 2, [21])]
+           "home_lineup": [lp(11, "QB"), lp(12, "BE", "RB", 3.0)],
+           "away_lineup": [lp(21, "IR")]}
+    home, away = roster_snapshots(2024, {3: [box]})
+    assert ({k: home[k] for k in snap(3, 1, [])}, {k: away[k] for k in snap(3, 2, [])}) == (
+        snap(3, 1, [11, 12]), snap(3, 2, [21]))
+    assert home["players"][1] == {"player_id": 12, "position": "RB", "slot": "BE", "points": 3.0}
 
 
 def test_direct_move_is_trade():

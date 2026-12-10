@@ -52,10 +52,12 @@ def started_rows_from(year, box_scores_by_week, counted):
 
 
 def roster_snapshots(year, box_scores_by_week):
-    """Full rosters (bench and IR included) per team per week."""
+    """Full rosters (bench and IR included) per team per week, with each player's slot and points."""
     return [
         {"season": year, "week": week, "team_id": box[f"{side}_team_id"],
-         "player_ids": [p["player_id"] for p in box[f"{side}_lineup"]]}
+         "player_ids": [p["player_id"] for p in box[f"{side}_lineup"]],
+         "players": [{"player_id": p["player_id"], "position": p["position"], "slot": p["slot_position"],
+                      "points": p["points"]} for p in box[f"{side}_lineup"]]}
         for week, box_scores in sorted(box_scores_by_week.items())
         for box in box_scores for side in ("home", "away")
     ]

@@ -2,6 +2,7 @@
 from league_reports.reports.trade_value import (
     GRADE_COLUMNS,
     SIDE_COLUMNS,
+    lineup_gains,
     merge_trade_value_partials,
     trade_grades,
     trade_sides,
@@ -92,3 +93,33 @@ def test_merge_no_data_keeps_columns():
     sides_df, grades_df = merge_trade_value_partials([{"started": []}])
     assert sides_df.empty and list(sides_df.columns) == SIDE_COLUMNS
     assert grades_df.empty and list(grades_df.columns) == GRADE_COLUMNS
+
+
+def roster(week, team_id, players):
+    return {"season": 2024, "week": week, "team_id": team_id, "player_ids": [p["player_id"] for p in players],
+            "players": players}
+
+
+def rp(player_id, position, points, slot):
+    return {"player_id": player_id, "position": position, "slot": slot, "points": points}
+
+
+def test_lineup_gains_surplus_wr_for_starting_rb():
+    # Team 1 sends bench WR 11 for RB 20 in week 2; team 1's backup RB 12 scores 4.
+    trades = [trade(2, [(11, 1, 2), (20, 2, 1)])]
+    rosters = [
+        roster(1, 1, [rp(10, "WR", 15, "WR"), rp(11, "WR", 9, "BE"), rp(12, "RB", 4, "RB")]),
+        roster(2, 1, [rp(10, "WR", 15, "WR"), rp(20, "RB", 18, "RB"), rp(12, "RB", 4, "BE")]),
+        roster(2, 2, [rp(11, "WR", 9, "WR"), rp(21, "RB", 6, "RB")]),
+        roster(3, 1, [rp(10, "WR", 15, "WR"), rp(20, "RB", 30, "RB"), rp(12, "RB", 4, "BE")]),
+        roster(3, 2, [rp(11, "WR", 9, "WR"), rp(21, "RB", 6, "RB")]),
+    ]
+    counted = {(2024, w, t) for w in (1, 2) for t in (1, 2)}  # week 3 not counted
+    gains = lineup_gains(trades, rosters, counted)
+    assert gains[(2024, 2, 1)] == 18 - 4          # RB 20 replaced the backup RB; bench WR didn't matter
+    assert gains[(2024, 2, 2)] == 9 - (18 - 6)    # gained a 9-point WR starter; RB 21 (6) replaced RB 20 (18)
+
+
+def test_lineup_gains_old_partials_give_none():
+    assert lineup_gains([trade(2, [(11, 1, 2)])], [{"season": 2024, "week": 2, "team_id": 1, "player_ids": [11]}],
+                        set()) == {}
