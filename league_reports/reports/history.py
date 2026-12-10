@@ -3,6 +3,7 @@ import pandas as pd
 import requests
 
 from league_reports.espn_client import get_league
+from league_reports.owners import espn_initials, owner_label, warn_unmapped
 
 LEGACY_HISTORY_URL = "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/leagueHistory/{league_id}"
 
@@ -42,6 +43,7 @@ def _fetch_legacy_standings(league_id, year, swid, espn_s2, owner_map):
         if isinstance(data, list):
             data = data[0] if data else {}
         teams = data.get("teams", [])
+        members = {m.get("id"): m for m in data.get("members", [])}
     except Exception as e:
         print(f"  Legacy standings fetch also failed for {year}: {e}")
         return []
@@ -76,10 +78,12 @@ def _fetch_legacy_standings(league_id, year, swid, espn_s2, owner_map):
     for team in teams:
         record = team.get("record", {}).get("overall", {})
         rank = team.get("rankCalculatedFinal")
+        owner = owner_label(owner_map, year, team["id"],
+                            espn_initials([members[i] for i in team.get("owners", []) if i in members]))
         rows.append({
             'Year': year,
-            'Owner ID': team["id"],
-            'Owner Name': owner_map.get(str(team["id"])),
+            'Owner ID': owner,
+            'Owner Name': owner,
             'Wins': record.get("wins", 0),
             'Losses': record.get("losses", 0),
             'Points For': record.get("pointsFor", 0.0),
@@ -117,12 +121,14 @@ def build_history(league_id, years, owner_map, swid, espn_s2):
         # Sacko needs the same explicit guard since it's computed
         # independently, from weekly points rather than final standing.
         season_started = any((t.wins + t.losses) > 0 for t in league.teams)
+        warn_unmapped(owner_map, year, [t.team_id for t in league.teams])
 
         for team in league.teams:
+            owner = owner_label(owner_map, year, team.team_id, espn_initials(team.owners))
             history_data.append({
                 'Year': year,
-                'Owner ID': team.team_id,
-                'Owner Name': owner_map.get(str(team.team_id)),
+                'Owner ID': owner,
+                'Owner Name': owner,
                 'Wins': team.wins,
                 'Losses': team.losses,
                 'Points For': team.points_for,

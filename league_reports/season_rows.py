@@ -6,6 +6,7 @@ are excluded. For the current season only completed weeks are used.
 from collections import defaultdict
 
 from league_reports.box_score_cache import get_box_scores
+from league_reports.owners import espn_initials
 from league_reports.player_value import started_player_weeks
 
 COUNTED_TIERS = {"NONE", "WINNERS_BRACKET"}
@@ -25,9 +26,7 @@ def counted_team_weeks(schedule):
 
 def owner_initials(team):
     """Uppercased so an owner whose ESPN name casing changed ("dk" -> "DK") stays one owner."""
-    if not team.owners:
-        return "??"
-    return f"{team.owners[0]['firstName'][0]}{team.owners[0]['lastName'][0]}".upper()
+    return espn_initials(team.owners)
 
 
 def season_box_scores(league, league_id, year, is_closed_year, bucket):

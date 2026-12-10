@@ -5,6 +5,7 @@ from collections import defaultdict, Counter
 import pandas as pd
 
 from league_reports.espn_client import get_league
+from league_reports.owners import espn_initials, relabel_rows
 
 
 def build_advanced_history(league_id, years, owner_map, swid, espn_s2):
@@ -33,7 +34,7 @@ def build_advanced_history(league_id, years, owner_map, swid, espn_s2):
         for team in league.teams:
             try:
                 owner_id = team.team_id
-                initials = owner_map.get(str(team.team_id))
+                initials = espn_initials(team.owners)
                 team_wins.update({owner_id: (team.wins, team.losses)})
                 team_owner_map[team.team_id] = (owner_id, initials)
             except Exception:
@@ -174,7 +175,7 @@ def build_advanced_history(league_id, years, owner_map, swid, espn_s2):
                 "Manager Efficiency": round(efficiency, 2)
             })
 
-    df = pd.DataFrame(data)
+    df = pd.DataFrame(relabel_rows(data, owner_map))
     if not df.empty:
         df = df.sort_values(by=["Year", "Owner Name"])
     return df
