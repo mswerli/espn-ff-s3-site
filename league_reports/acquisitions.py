@@ -9,10 +9,18 @@ from collections import defaultdict
 DRAFT, PICKUP, TRADE, OTHER = "Draft", "Waiver/FA", "Trade", "Other"
 
 
-def detect_trades(rosters, pickups):
+def detect_trades(rosters, pickups, draft=()):
     """[{season, week, team_ids, moves: [{player_id, from_team_id, to_team_id}]}].
     A player appearing on a new team counts as traded unless that team picked
-    him up after he was last seen on his previous team."""
+    him up after he was last seen on his previous team. Draft picks seed each
+    player's team (at week -1, before week-0 preseason pickups), so preseason
+    trades are caught in week 1."""
+    drafted = defaultdict(list)
+    for d in draft:
+        drafted[(d["season"], d["team_id"])].append(d["player_id"])
+    rosters = [{"season": s, "week": -1, "team_id": t, "player_ids": ids}
+               for (s, t), ids in drafted.items()] + list(rosters)
+
     pickup_weeks = defaultdict(list)
     for p in pickups:
         pickup_weeks[(p["season"], p["team_id"], p["player_id"])].append(p["week"])

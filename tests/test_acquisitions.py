@@ -47,6 +47,17 @@ def test_two_for_one_grouped():
     assert len(trade["moves"]) == 3
 
 
+def test_preseason_trade_detected_from_draft():
+    draft = [{"season": 2024, "team_id": 1, "player_id": 10}, {"season": 2024, "team_id": 2, "player_id": 20}]
+    (trade,) = detect_trades([snap(1, 1, [20]), snap(1, 2, [10])], [], draft)
+    assert trade["week"] == 1 and len(trade["moves"]) == 2
+
+
+def test_preseason_drop_and_pickup_is_not_trade():
+    draft = [{"season": 2024, "team_id": 1, "player_id": 10}]
+    assert detect_trades([snap(1, 1, []), snap(1, 2, [10])], [pickup(10, 2, 0)], draft) == []
+
+
 def test_no_moves():
     assert detect_trades([snap(1, 1, [10]), snap(2, 1, [10])], []) == []
 

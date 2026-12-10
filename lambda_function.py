@@ -60,6 +60,7 @@ from league_reports.reports.advanced_history import build_advanced_history
 from league_reports.reports.advanced_history_v2 import build_advanced_history_v2_cached
 from league_reports.reports.draft_value import build_draft_value_v2_cached
 from league_reports.reports.waiver_value import build_waiver_value_v2_cached
+from league_reports.reports.acquisition_mix import build_acquisition_mix_v2_cached
 from league_reports.reports.head_to_head import build_head_to_head
 from league_reports.reports.head_to_head_v2 import build_head_to_head_v2_cached
 from league_reports.reports.history import build_history
@@ -310,6 +311,18 @@ def _step_waiver_value(league_config, creds, bucket):
     _upload_csv(grades_df, "waiver_manager_grades.csv", bucket)
 
 
+def _step_acquisition_mix(league_config, creds, bucket):
+    df = build_acquisition_mix_v2_cached(
+        league_id=league_config["league_id"],
+        years=year_range(league_config, span="box_score"),
+        current_year=league_config["years"]["current"],
+        swid=creds["swid"],
+        espn_s2=creds["espn_s2"],
+        bucket=bucket,
+    )
+    _upload_csv(df, "team_acquisition_mix.csv", bucket)
+
+
 def _build_weekly_overview(league_config, payouts_config, creds, bucket, target_year, is_current,
                            efficiency_df, survivor_result, winners):
     """weekly_summary.json (league_reports.reports.weekly_overview) - the
@@ -473,6 +486,8 @@ STEPS = {
         _step_draft_value(league_config, creds, bucket),
     "waiver_value": lambda league_config, owner_map, payouts_config, creds, bucket, year:
         _step_waiver_value(league_config, creds, bucket),
+    "acquisition_mix": lambda league_config, owner_map, payouts_config, creds, bucket, year:
+        _step_acquisition_mix(league_config, creds, bucket),
 }
 
 STEP_LABELS = {
@@ -488,6 +503,7 @@ STEP_LABELS = {
     "weekly_summary_v2": "Weekly summaries / payouts / survivor pool (v2)",
     "draft_value": "Auction draft value",
     "waiver_value": "Waiver pickup value",
+    "acquisition_mix": "Points by acquisition source",
 }
 
 # Cutover (decision #13): head_to_head/advanced_history/records/weekly_summary
@@ -496,7 +512,7 @@ STEP_LABELS = {
 # only change on draft day - never implicit, decision #10b). draft_value does
 # run by default: pick values move weekly as drafted players score.
 DEFAULT_STEPS = ["history", "head_to_head_v2", "advanced_history_v2", "records_v2", "weekly_summary_v2",
-                 "draft_value", "waiver_value"]
+                 "draft_value", "waiver_value", "acquisition_mix"]
 
 
 def handler(event, context):

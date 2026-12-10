@@ -38,6 +38,7 @@ ENV/
 /draft_manager_grades.csv
 /waiver_pickup_value.csv
 /waiver_manager_grades.csv
+/team_acquisition_mix.csv
 
 # `make preview`'s bucket-root lookalike
 /.preview/

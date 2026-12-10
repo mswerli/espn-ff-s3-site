@@ -18,6 +18,7 @@ Show, for each team-season and all-time, what share of started points and starte
 - A player who shows up on team B after being on team A counts as traded A → B, unless B has a pickup `ADD` for him after he was last seen on A, up to this week.
 - Comparing against the *last known* roster handles weeks with no box score, such as playoff byes. In 2025 week 15, 2 of 12 teams had no box score.
 - Players moving at the same time between the same two teams are grouped into one trade.
+- Draft picks seed each player's team at week −1 (before week-0 preseason pickups), so preseason trades (after the draft, before week 1) are detected in week 1. This was found in the real-data check, where those stints had shown up as `Other`.
 
 Counted weeks are the same as the other reports: regular season plus winners bracket, and no consolation. Rosters come from every box score, so trades are also seen in consolation weeks.
 
