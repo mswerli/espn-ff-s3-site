@@ -24,7 +24,10 @@ def counted_team_weeks(schedule):
 
 
 def owner_initials(team):
-    return f"{team.owners[0]['firstName'][0]}{team.owners[0]['lastName'][0]}" if team.owners else "??"
+    """Uppercased so an owner whose ESPN name casing changed ("dk" -> "DK") stays one owner."""
+    if not team.owners:
+        return "??"
+    return f"{team.owners[0]['firstName'][0]}{team.owners[0]['lastName'][0]}".upper()
 
 
 def season_box_scores(league, league_id, year, is_closed_year, bucket):
