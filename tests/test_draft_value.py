@@ -2,6 +2,9 @@
 import pytest
 
 from league_reports.reports.draft_value import (
+    GRADE_COLUMNS,
+    PICK_COLUMNS,
+    merge_draft_value_partials,
     add_surplus,
     auction_picks,
     counted_team_weeks,
@@ -86,3 +89,27 @@ def test_manager_grades_per_season_and_all():
     assert by_key[("All", "AA")]["surplus"] == 0
     assert by_key[(2024, "BB")]["surplus"] == 8
     assert [g["surplus"] for g in grades] == sorted((g["surplus"] for g in grades), reverse=True)
+
+
+def started(season, week, player_id, points, team_id=1, position="RB"):
+    return {"season": season, "week": week, "team_id": team_id, "player_id": player_id,
+            "name": f"P{player_id}", "position": position, "points": points}
+
+
+def test_merge_values_only_auction_years():
+    snake_year = {"started": [started(2020, w, 9, 10) for w in range(1, 5)], "picks": []}
+    auction_year = {
+        "started": [started(2021, 1, 1, 30), started(2021, 1, 2, 5, team_id=2)],
+        "picks": [pick(1, 40, season=2021), pick(2, 10, team_id=2, owner="BB", season=2021)],
+    }
+    picks_df, grades_df = merge_draft_value_partials([snake_year, auction_year])
+    assert set(picks_df["Season"]) == {2021}
+    assert list(picks_df["Player"]) == ["P1", "P2"]
+    assert picks_df["Surplus"].sum() == pytest.approx(0)
+    assert set(grades_df["Season"]) == {2021, "All"}
+
+
+def test_merge_empty_draft_keeps_columns():
+    picks_df, grades_df = merge_draft_value_partials([{"started": [], "picks": []}])
+    assert picks_df.empty and list(picks_df.columns) == PICK_COLUMNS
+    assert grades_df.empty and list(grades_df.columns) == GRADE_COLUMNS

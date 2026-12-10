@@ -58,6 +58,7 @@ from league_reports.config import load_all_config, year_range
 from league_reports.espn_client import get_league
 from league_reports.reports.advanced_history import build_advanced_history
 from league_reports.reports.advanced_history_v2 import build_advanced_history_v2_cached
+from league_reports.reports.draft_value import build_draft_value_v2_cached
 from league_reports.reports.head_to_head import build_head_to_head
 from league_reports.reports.head_to_head_v2 import build_head_to_head_v2_cached
 from league_reports.reports.history import build_history
@@ -281,6 +282,20 @@ def _step_records_v2(league_config, creds, bucket):
     _upload_csv(df, "all_time_records.csv", bucket)
 
 
+
+def _step_draft_value(league_config, creds, bucket):
+    picks_df, grades_df = build_draft_value_v2_cached(
+        league_id=league_config["league_id"],
+        years=year_range(league_config, span="box_score"),
+        current_year=league_config["years"]["current"],
+        swid=creds["swid"],
+        espn_s2=creds["espn_s2"],
+        bucket=bucket,
+    )
+    _upload_csv(picks_df, "draft_pick_value.csv", bucket)
+    _upload_csv(grades_df, "draft_manager_grades.csv", bucket)
+
+
 def _build_weekly_overview(league_config, payouts_config, creds, bucket, target_year, is_current,
                            efficiency_df, survivor_result, winners):
     """weekly_summary.json (league_reports.reports.weekly_overview) - the
@@ -440,6 +455,8 @@ STEPS = {
         _step_records_v2(league_config, creds, bucket),
     "weekly_summary_v2": lambda league_config, owner_map, payouts_config, creds, bucket, year:
         _step_weekly_summary_v2(league_config, payouts_config, creds, bucket, year=year),
+    "draft_value": lambda league_config, owner_map, payouts_config, creds, bucket, year:
+        _step_draft_value(league_config, creds, bucket),
 }
 
 STEP_LABELS = {
@@ -453,13 +470,16 @@ STEP_LABELS = {
     "advanced_history_v2": "Advanced team metrics (v2)",
     "records_v2": "All-time records (v2)",
     "weekly_summary_v2": "Weekly summaries / payouts / survivor pool (v2)",
+    "draft_value": "Auction draft value",
 }
 
 # Cutover (decision #13): head_to_head/advanced_history/records/weekly_summary
 # run via their _v2 replacements now, not the legacy modules. history has no
 # _v2 counterpart and stays legacy. owner_habits stays excluded (draft picks
-# only change on draft day - never implicit, decision #10b).
-DEFAULT_STEPS = ["history", "head_to_head_v2", "advanced_history_v2", "records_v2", "weekly_summary_v2"]
+# only change on draft day - never implicit, decision #10b). draft_value does
+# run by default: pick values move weekly as drafted players score.
+DEFAULT_STEPS = ["history", "head_to_head_v2", "advanced_history_v2", "records_v2", "weekly_summary_v2",
+                 "draft_value"]
 
 
 def handler(event, context):

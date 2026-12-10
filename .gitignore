@@ -34,6 +34,8 @@ ENV/
 /survivor_results.json
 /weekly_payout_winners.json
 /weekly_summary.json
+/draft_pick_value.csv
+/draft_manager_grades.csv
 
 # `make preview`'s bucket-root lookalike
 /.preview/
