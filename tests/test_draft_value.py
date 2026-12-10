@@ -165,6 +165,7 @@ def test_merge_values_only_auction_years():
     assert set(picks_df["Season"]) == {2021}
     assert list(picks_df["Player"]) == ["P3", "P1", "P2"]
     assert list(picks_df["Owner"]) == ["AA", "AA", "BB"]
+    assert {"VOR per Start", "Projected VOR per Start"} <= set(picks_df.columns)
     assert picks_df["Surplus"].sum() == pytest.approx(0)
     assert set(grades_df["Season"]) == {2021, "All"}
     assert list(grades_df.columns) == GRADE_COLUMNS and set(grades_df["Signal"]) <= {"Positive", "Negative", "Noise"}

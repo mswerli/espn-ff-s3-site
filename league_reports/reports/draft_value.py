@@ -7,10 +7,12 @@ from collections import defaultdict
 import pandas as pd
 
 from league_reports.acquisitions import DRAFT, prepare_acquisitions
+from league_reports.projection import shrunk_per_start
 from league_reports.reports.acquisition_mix import load_acquisition_partials, load_acquisition_partials_cached
 
 PICK_COLUMNS = ["Season", "Owner", "Player", "Position", "Bid", "Started Weeks",
-                "Started Points", "VOR", "Expected VOR", "Surplus", "VOR per $"]
+                "Started Points", "VOR", "Expected VOR", "Surplus", "VOR per $",
+                "VOR per Start", "Projected VOR per Start"]
 GRADE_COLUMNS = ["Season", "Owner", "Picks", "Spent", "VOR", "Expected VOR", "Surplus", "Avg Surplus", "Signal"]
 CURVE_COLUMNS = ["Position", "Tier", "Picks", "Mean VOR", "Median VOR", "P25 VOR", "P75 VOR", "VOR <= 0 %",
                  "< 8 Starts %", "Mean Residual", "Residual SE", "Seasons +", "Seasons -"]
@@ -131,6 +133,13 @@ def add_signal(grades, sds):
     return out
 
 
+def per_start_columns(row):
+    """F9 output columns for a pick or pickup row."""
+    per_start, projected = shrunk_per_start(row["value"], row["started_weeks"], row["position"])
+    return {"VOR per Start": None if per_start is None else round(per_start, 2),
+            "Projected VOR per Start": None if projected is None else round(projected, 2)}
+
+
 def bid_tier(bid):
     return next(label for upper, label in TIERS if bid <= upper)
 
@@ -189,6 +198,7 @@ def merge_draft_value_partials(partials):
         "Bid": r["bid"], "Started Weeks": r["started_weeks"], "Started Points": round(r["started_points"], 2),
         "VOR": round(r["value"], 2), "Expected VOR": round(r["expected"], 2),
         "Surplus": round(r["surplus"], 2), "VOR per $": round(r["vor_per_dollar"], 2),
+        **per_start_columns(r),
     } for r in rows], columns=PICK_COLUMNS).sort_values("Surplus", ascending=False)
 
     grades_df = pd.DataFrame([{

@@ -6,10 +6,12 @@ import pandas as pd
 
 from league_reports.acquisitions import PICKUP, prepare_acquisitions
 from league_reports.reports.acquisition_mix import load_acquisition_partials, load_acquisition_partials_cached
-from league_reports.reports.draft_value import add_signal, add_surplus, manager_grades, no_intercept, season_rates, surplus_sds
+from league_reports.reports.draft_value import (add_signal, add_surplus, manager_grades, no_intercept, per_start_columns, season_rates,
+                                                surplus_sds)
 
 PICKUP_COLUMNS = ["Season", "Week", "Owner", "Player", "Position", "Type", "Bid", "Started Weeks",
-                  "Started Points", "VOR", "Expected VOR", "Surplus", "VOR per $"]
+                  "Started Points", "VOR", "Expected VOR", "Surplus", "VOR per $",
+                "VOR per Start", "Projected VOR per Start"]
 GRADE_COLUMNS = ["Season", "Owner", "Pickups", "Spent", "VOR", "Expected VOR", "Surplus", "Avg Surplus", "Signal"]
 
 
@@ -63,7 +65,7 @@ def merge_waiver_value_partials(partials):
         "Position": r["position"], "Type": r["type"], "Bid": r["bid"], "Started Weeks": r["started_weeks"],
         "Started Points": round(r["started_points"], 2), "VOR": round(r["value"], 2),
         "Expected VOR": round(r["expected"], 2), "Surplus": round(r["surplus"], 2),
-        "VOR per $": round(r["vor_per_dollar"], 2),
+        "VOR per $": round(r["vor_per_dollar"], 2), **per_start_columns(r),
     } for r in rows], columns=PICKUP_COLUMNS).sort_values("Surplus", ascending=False)
 
     grades_df = pd.DataFrame([{
