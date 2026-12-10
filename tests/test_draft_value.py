@@ -15,10 +15,9 @@ from league_reports.reports.draft_value import (
     add_surplus,
     auction_picks,
     manager_grades,
-    no_intercept,
     pick_values,
     season_fits,
-    season_rates,
+    ols_fits,
     surplus_sds,
 )
 
@@ -73,16 +72,6 @@ def test_pick_values_stops_at_next_acquisition():
     assert (p1["value"], p1["started_weeks"]) == (5, 1)
 
 
-def test_season_rates():
-    rows = [{**pick(1, 30), "value": 60}, {**pick(2, 10), "value": 20}]
-    assert season_rates(rows) == {2024: 2.0}
-
-
-def test_season_rates_zero_spent_raises():
-    with pytest.raises(ValueError):
-        season_rates([{**pick(1, 0), "value": 5}])
-
-
 def test_season_fits_exact_line():
     rows = [{**pick(i, bid), "value": value} for i, (bid, value) in enumerate([(1, 5), (11, 15), (21, 25)])]
     a, b = season_fits(rows)[2024]
@@ -103,12 +92,16 @@ def test_add_surplus_with_fits_nets_to_zero():
     assert out[0]["expected"] > 1  # intercept applied to a $1 pick
 
 
-def test_no_intercept_matches_bid_times_rate_and_floors_dollar():
-    rows = [{**pick(1, 30), "value": 30}, {**pick(2, 0), "value": 10}]
-    out = add_surplus(rows, no_intercept(season_rates(rows)))
-    assert [r["expected"] for r in out] == [40, 0]
-    assert [r["surplus"] for r in out] == [-10, 10]
-    assert out[1]["vor_per_dollar"] == 10
+def test_ols_fits_flat_group():
+    rows = [{**pick(1, 0), "value": 4}, {**pick(2, 0), "value": 8}]
+    assert ols_fits(rows, lambda r: r["season"], flat_ok=True) == {2024: (6, 0.0)}
+    with pytest.raises(ValueError):
+        ols_fits(rows, lambda r: r["season"])
+
+
+def test_add_surplus_floors_dollar_for_vor_per_dollar():
+    (row,) = add_surplus([{**pick(1, 0), "value": 10}], {2024: (0.0, 1.0)})
+    assert (row["expected"], row["surplus"], row["vor_per_dollar"]) == (0, 10, 10)
 
 
 def test_manager_grades_per_season_and_all():

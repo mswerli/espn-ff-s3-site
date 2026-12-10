@@ -48,43 +48,39 @@ def pick_values(picks, tagged_rows):
     return rows
 
 
-def season_rates(pick_rows):
-    """{season: league VOR per auction dollar}."""
-    value, spent = defaultdict(float), defaultdict(float)
-    for r in pick_rows:
-        value[r["season"]] += r["value"]
-        spent[r["season"]] += r["bid"]
-    for season, dollars in spent.items():
-        if dollars <= 0:
-            raise ValueError(f"no auction dollars spent in {season}")
-    return {season: value[season] / spent[season] for season in spent}
+def season_key(row):
+    return row["season"]
 
 
-def season_fits(pick_rows):
-    """{season: (a, b)} from an OLS fit of value = a + b * bid per season."""
+def ols_fits(rows, key, flat_ok=False):
+    """{key: (a, b)} from an OLS fit of value = a + b * bid per group. A group with
+    fewer than 2 distinct bids raises, or gets (mean value, 0) when flat_ok."""
     bids, values = defaultdict(list), defaultdict(list)
-    for r in pick_rows:
-        bids[r["season"]].append(r["bid"])
-        values[r["season"]].append(r["value"])
+    for r in rows:
+        bids[key(r)].append(r["bid"])
+        values[key(r)].append(r["value"])
     fits = {}
-    for season in bids:
-        if len(set(bids[season])) < 2:
-            raise ValueError(f"cannot price {season}")
-        fit = statistics.linear_regression(bids[season], values[season])
-        fits[season] = (fit.intercept, fit.slope)
+    for group in bids:
+        if len(set(bids[group])) < 2:
+            if not flat_ok:
+                raise ValueError(f"cannot price {group}")
+            fits[group] = (statistics.mean(values[group]), 0.0)
+            continue
+        fit = statistics.linear_regression(bids[group], values[group])
+        fits[group] = (fit.intercept, fit.slope)
     return fits
 
 
-def no_intercept(rates):
-    """{season: rate} -> {season: (0, rate)}, so add_surplus prices bid * rate."""
-    return {season: (0.0, rate) for season, rate in rates.items()}
+def season_fits(pick_rows):
+    """{season: (a, b)} per-season draft price fit."""
+    return ols_fits(pick_rows, season_key)
 
 
-def add_surplus(rows, fits):
-    """fits: {season: (a, b)}; expected = a + b * bid."""
+def add_surplus(rows, fits, key=season_key):
+    """fits: {key: (a, b)}; expected = a + b * bid."""
     out = []
     for r in rows:
-        a, b = fits[r["season"]]
+        a, b = fits[key(r)]
         expected = a + b * r["bid"]
         out.append({
             **r,

@@ -1,12 +1,12 @@
 """Waiver pickup valuation against inline transactions and VOR rows (no ESPN, no S3)."""
 from league_reports.acquisitions import pickups
-from league_reports.reports.draft_value import add_surplus, no_intercept
 import pytest
 
 from league_reports.reports.waiver_value import (
     GRADE_COLUMNS,
     PICKUP_COLUMNS,
-    faab_rates,
+    streaming_split,
+    week_band,
     merge_waiver_value_partials,
     pickup_values,
 )
@@ -75,17 +75,16 @@ def test_pickup_values_never_started():
     assert (row["value"], row["started_weeks"], row["position"]) == (0, 0, "")
 
 
-def test_faab_rates_paid_only_and_zero_when_none():
-    rows = [{**pickup(1, 3, bid=10), "value": 30}, {**pickup(2, 3, bid=0), "value": 50},
-            {**pickup(3, 3, bid=0, season=2019), "value": 8}]
-    assert faab_rates(rows) == {2024: 3.0, 2019: 0.0}
+def test_week_band_boundaries():
+    assert [week_band(w) for w in (0, 4, 5, 9, 10, 17)] == ["1-4", "1-4", "5-9", "5-9", "10+", "10+"]
 
 
-def test_free_pickup_surplus_is_its_vor():
-    rows = [{**pickup(1, 3, bid=10), "value": 30}, {**pickup(2, 3, bid=0), "value": 50}]
-    paid, free = add_surplus(rows, no_intercept(faab_rates(rows)))
-    assert paid["surplus"] == 0
-    assert free["surplus"] == 50
+def test_streaming_split_sums_to_total():
+    rows = [{"season": 2024, "owner": "AA", "position": "K", "surplus": 3},
+            {"season": 2024, "owner": "AA", "position": "WR", "surplus": -5}]
+    grades = [{"season": 2024, "owner": "AA", "surplus": -2}, {"season": "All", "owner": "AA", "surplus": -2}]
+    out = streaming_split(grades, rows)
+    assert [(g["kdst_surplus"], g["other_surplus"]) for g in out] == [(3, -5), (3, -5)]
 
 
 def started(season, week, player_id, points, team_id=1, position="WR"):
@@ -105,10 +104,10 @@ def test_merge_end_to_end():
         "owners": [{"season": 2024, "team_id": 1, "owner": "AA"}, {"season": 2024, "team_id": 2, "owner": "BB"}],
     }
     pickups_df, grades_df = merge_waiver_value_partials([prior, season])
-    assert list(pickups_df["Player"]) == ["P1", "P2"]
-    assert list(pickups_df["VOR"]) == [20, -6]
-    assert list(pickups_df["Surplus"]) == pytest.approx([0, -6])
-    assert list(pickups_df["Owner"]) == ["AA", "BB"]
+    assert set(pickups_df["Player"]) == {"P1", "P2"}
+    assert sorted(pickups_df["VOR"]) == [-6, 20]
+    assert pickups_df["Surplus"].sum() == pytest.approx(0)  # one season-band nets to 0
+    assert set(pickups_df["Owner"]) == {"AA", "BB"}
     assert {"VOR per Start", "Projected VOR per Start"} <= set(pickups_df.columns)
     assert list(grades_df.columns) == GRADE_COLUMNS and "Avg Surplus" in GRADE_COLUMNS
     assert set(grades_df["Season"]) == {2024, "All"}
@@ -118,3 +117,13 @@ def test_merge_no_pickups_keeps_columns():
     pickups_df, grades_df = merge_waiver_value_partials([{"started": [], "pickups": []}])
     assert pickups_df.empty and list(pickups_df.columns) == PICKUP_COLUMNS
     assert grades_df.empty and list(grades_df.columns) == GRADE_COLUMNS
+
+
+def test_merge_flat_band_priced_at_mean():
+    prior = {"started": [started(2023, w, 9, 10) for w in range(1, 5)], "pickups": []}
+    season = {
+        "started": [started(2024, 3, 1, 30), started(2024, 3, 2, 4, team_id=2)],
+        "pickups": [acq_pickup(1, 3), acq_pickup(2, 3, team_id=2)],
+    }
+    pickups_df, _ = merge_waiver_value_partials([prior, season])
+    assert sorted(pickups_df["Surplus"]) == pytest.approx([-13, 13])
