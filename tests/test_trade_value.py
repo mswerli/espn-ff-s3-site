@@ -1,0 +1,60 @@
+"""Trade value against inline trades and tagged VOR rows (no ESPN, no S3)."""
+from league_reports.reports.trade_value import trade_grades, trade_sides
+
+OWNERS = {(2024, 1): "AA", (2024, 2): "BB"}
+NAMES = {10: "Wes", 11: "Ty", 20: "Ray"}
+
+
+def trade(week, moves):
+    return {"season": 2024, "week": week, "team_ids": [1, 2],
+            "moves": [{"player_id": p, "from_team_id": f, "to_team_id": t} for p, f, t in moves]}
+
+
+def tagged(week, team_id, player_id, vor, source="Trade", acquired_week=5):
+    return {"season": 2024, "week": week, "team_id": team_id, "player_id": player_id,
+            "vor": vor, "source": source, "acquired_week": acquired_week}
+
+
+def test_one_for_one_mirrors():
+    t = trade(5, [(10, 1, 2), (20, 2, 1)])
+    rows = [tagged(5, 2, 10, 8), tagged(6, 2, 10, 4), tagged(5, 1, 20, 3)]
+    aa, bb = trade_sides([t], rows, OWNERS, NAMES)
+    assert (aa["owner"], aa["partner"], aa["received"], aa["sent"]) == ("AA", "BB", ["Ray"], ["Wes"])
+    assert (aa["vor_received"], aa["vor_sent"], aa["net"]) == (3, 12, -9)
+    assert (bb["vor_received"], bb["vor_sent"], bb["net"]) == (12, 3, 9)
+
+
+def test_only_receiver_starts_from_trade_week():
+    t = trade(5, [(10, 1, 2), (20, 2, 1)])
+    rows = [tagged(3, 1, 10, 50, source="Draft", acquired_week=0),
+            tagged(6, 2, 10, 4),
+            tagged(7, 1, 10, 99, source="Draft", acquired_week=0)]
+    _, bb = trade_sides([t], rows, OWNERS, NAMES)
+    assert bb["vor_received"] == 4
+
+
+def test_trade_back_splits_stints():
+    first = trade(5, [(10, 1, 2), (20, 2, 1)])
+    back = trade(9, [(10, 2, 1), (20, 1, 2)])
+    rows = [tagged(6, 2, 10, 4), tagged(10, 1, 10, 7, acquired_week=9)]
+    sides = trade_sides([first, back], rows, OWNERS, NAMES)
+    assert [(s["week"], s["owner"], s["vor_received"]) for s in sides] == [
+        (5, "AA", 0), (5, "BB", 4), (9, "AA", 7), (9, "BB", 0)]
+
+
+def test_two_for_one_names():
+    t = trade(5, [(10, 1, 2), (11, 1, 2), (20, 2, 1)])
+    aa, bb = trade_sides([t], [], OWNERS, NAMES)
+    assert aa["sent"] == ["Wes", "Ty"] and bb["received"] == ["Wes", "Ty"] and bb["sent"] == ["Ray"]
+
+
+def test_trade_grades():
+    sides = [
+        {"season": 2023, "owner": "AA", "vor_received": 10, "vor_sent": 4, "net": 6},
+        {"season": 2024, "owner": "AA", "vor_received": 1, "vor_sent": 3, "net": -2},
+        {"season": 2024, "owner": "BB", "vor_received": 3, "vor_sent": 1, "net": 2},
+    ]
+    grades = trade_grades(sides)
+    by_key = {(g["season"], g["owner"]): g for g in grades}
+    assert by_key[("All", "AA")]["trades"] == 2 and by_key[("All", "AA")]["net"] == 4
+    assert [g["net"] for g in grades] == sorted((g["net"] for g in grades), reverse=True)

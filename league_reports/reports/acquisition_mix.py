@@ -52,34 +52,43 @@ def compute_acquisition_mix_year(league_id, year, swid, espn_s2, current_year=No
     is_closed_year = current_year is not None and year < current_year
     by_week, counted = season_box_scores(league, league_id, year, is_closed_year, bucket)
     transactions = get_transactions(league, league_id, year, bucket, is_closed=is_closed_year)
+    rosters = roster_snapshots(year, by_week)
     return {
         "started": started_rows_from(year, by_week, counted),
-        "rosters": roster_snapshots(year, by_week),
+        "rosters": rosters,
         "pickups": [{k: p[k] for k in ("season", "week", "team_id", "player_id")}
                     for p in pickups(transactions, year, {}, {})],
         "draft": [{"season": year, "team_id": p.team.team_id, "player_id": p.playerId} for p in league.draft],
         "owners": [{"season": year, "team_id": t.team_id, "owner": owner_initials(t)} for t in league.teams],
+        "names": [{"player_id": pid, "name": league.player_map.get(pid, "")}
+                  for pid in sorted({pid for r in rosters for pid in r["player_ids"]})],
     }
 
 
-def merge_acquisition_mix_partials(partials):
-    started = [r for p in partials for r in p["started"]]
-    if not started:
-        return pd.DataFrame(columns=MIX_COLUMNS)
-
+def prepare_acquisitions(partials):
+    """(trades, tagged VOR rows, {(season, team_id): owner}, {player_id: name}) across all seasons."""
     def gather(key):
-        return [r for p in partials for r in p[key]]
+        return [r for p in partials for r in p.get(key, [])]
 
+    started = gather("started")
     trades = detect_trades(gather("rosters"), gather("pickups"), gather("draft"))
     events = acquisition_events(gather("draft"), gather("pickups"), trades)
-    vor_rows = add_vor(started, replacement_levels(started))
+    tagged = tag_sources(add_vor(started, replacement_levels(started)), events)
     owners = {(o["season"], o["team_id"]): o["owner"] for o in gather("owners")}
+    names = {n["player_id"]: n["name"] for n in gather("names")}
+    return trades, tagged, owners, names
 
+
+def merge_acquisition_mix_partials(partials):
+    if not any(p["started"] for p in partials):
+        return pd.DataFrame(columns=MIX_COLUMNS)
+
+    _, tagged, owners, _ = prepare_acquisitions(partials)
     return pd.DataFrame([{
         "Season": r["season"], "Owner": r["owner"], "Source": r["source"],
         "Started Points": round(r["points"], 2), "Points %": round(r["points_pct"], 1),
         "VOR": round(r["vor"], 2), "VOR %": None if r["vor_pct"] is None else round(r["vor_pct"], 1),
-    } for r in source_mix(tag_sources(vor_rows, events), owners)], columns=MIX_COLUMNS)
+    } for r in source_mix(tagged, owners)], columns=MIX_COLUMNS)
 
 
 def build_acquisition_mix_v2(league_id, years, current_year, swid, espn_s2):

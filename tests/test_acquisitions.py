@@ -74,4 +74,11 @@ def test_sources_follow_latest_acquisition():
 
 
 def test_no_event_is_other():
-    assert tag_sources([started(1, 1, 99)], [])[0]["source"] == "Other"
+    row = tag_sources([started(1, 1, 99)], [])[0]
+    assert row["source"] == "Other" and row["acquired_week"] is None
+
+
+def test_acquired_week_from_matching_event():
+    events = acquisition_events([{"season": 2024, "team_id": 1, "player_id": 10}], [pickup(10, 1, 6)], [])
+    weeks = [r["acquired_week"] for r in tag_sources([started(3, 1, 10), started(7, 1, 10)], events)]
+    assert weeks == [0, 6]

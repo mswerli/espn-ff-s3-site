@@ -55,8 +55,8 @@ def acquisition_events(draft, pickups, trades):
 
 
 def tag_sources(started_rows, events):
-    """Copies of rows with the source of the team's latest acquisition of the
-    player at or before that week; Other if none."""
+    """Copies of rows with the source (and acquired_week) of the team's latest
+    acquisition of the player at or before that week; Other/None if none."""
     by_key = defaultdict(list)
     for e in events:
         by_key[(e["season"], e["team_id"], e["player_id"])].append((e["week"], e["source"]))
@@ -67,5 +67,6 @@ def tag_sources(started_rows, events):
     for r in started_rows:
         evs = by_key.get((r["season"], r["team_id"], r["player_id"]), [])
         idx = bisect_right([w for w, _ in evs], r["week"])
-        out.append({**r, "source": evs[idx - 1][1] if idx else OTHER})
+        week, source = evs[idx - 1] if idx else (None, OTHER)
+        out.append({**r, "source": source, "acquired_week": week})
     return out
