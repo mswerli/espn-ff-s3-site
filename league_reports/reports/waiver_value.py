@@ -4,44 +4,31 @@ from collections import defaultdict
 
 import pandas as pd
 
-from league_reports.acquisitions import pickups
-from league_reports.cache import get_or_compute_year
-from league_reports.espn_client import get_league
-from league_reports.player_value import add_vor, replacement_levels
+from league_reports.acquisitions import PICKUP, prepare_acquisitions
+from league_reports.reports.acquisition_mix import load_acquisition_partials, load_acquisition_partials_cached
 from league_reports.reports.draft_value import add_surplus, manager_grades, season_rates
-from league_reports.season_rows import counted_started_rows, owner_initials
-from league_reports.transaction_cache import get_transactions
 
 PICKUP_COLUMNS = ["Season", "Week", "Owner", "Player", "Position", "Type", "Bid", "Started Weeks",
                   "Started Points", "VOR", "Expected VOR", "Surplus", "VOR per $"]
 GRADE_COLUMNS = ["Season", "Owner", "Pickups", "Spent", "VOR", "Expected VOR", "Surplus"]
 
 
-def _stint_ends(pickup_rows):
-    """End week (exclusive) for each pickup: the same team's next add of the
-    same player that season, else open-ended."""
-    by_key = defaultdict(list)
-    for idx, p in enumerate(pickup_rows):
-        by_key[(p["season"], p["team_id"], p["player_id"])].append(idx)
-    ends = [float("inf")] * len(pickup_rows)
-    for idxs in by_key.values():
-        idxs.sort(key=lambda i: pickup_rows[i]["week"])
-        for cur, nxt in zip(idxs, idxs[1:]):
-            ends[cur] = pickup_rows[nxt]["week"]
-    return ends
-
-
-def pickup_values(pickup_rows, vor_rows):
+def pickup_values(pickup_rows, tagged_rows):
+    """Started VOR credited to each pickup: the claiming team's rows tagged
+    Waiver/FA with that pickup's week, so a stint ends at the team's next
+    acquisition of the player. A duplicate same-week pickup gets nothing."""
     started = defaultdict(list)
     positions = {}
-    for r in vor_rows:
-        started[(r["season"], r["team_id"], r["player_id"])].append(r)
+    for r in tagged_rows:
         positions[r["player_id"]] = r["position"]
+        if r["source"] == PICKUP:
+            started[(r["season"], r["team_id"], r["player_id"], r["acquired_week"])].append(r)
 
-    rows = []
-    for p, end in zip(pickup_rows, _stint_ends(pickup_rows)):
-        weeks = [r for r in started[(p["season"], p["team_id"], p["player_id"])]
-                 if p["week"] <= r["week"] < end]
+    rows, seen = [], set()
+    for p in pickup_rows:
+        key = (p["season"], p["team_id"], p["player_id"], p["week"])
+        weeks = [] if key in seen else started[key]
+        seen.add(key)
         rows.append({
             **p,
             "position": positions.get(p["player_id"], ""),
@@ -60,25 +47,15 @@ def faab_rates(pickup_rows):
 
 # --- ESPN, cache and merge ------------------------------------------------
 
-def compute_waiver_value_year(league_id, year, swid, espn_s2, current_year=None, bucket=None):
-    """JSON-safe partial for one season: counted started rows plus pickups."""
-    league = get_league(league_id, year, swid, espn_s2)
-    is_closed_year = current_year is not None and year < current_year
-    started = counted_started_rows(league, league_id, year, is_closed_year, bucket)
-    transactions = get_transactions(league, league_id, year, bucket, is_closed=is_closed_year)
-    owners = {t.team_id: owner_initials(t) for t in league.teams}
-    return {"started": started, "pickups": pickups(transactions, year, owners, league.player_map)}
-
-
 def merge_waiver_value_partials(partials):
-    """VOR across every season (rolling window), then pickup values. Returns (pickups_df, grades_df)."""
-    started = [r for p in partials for r in p["started"]]
-    pickup_rows = [r for p in partials for r in p["pickups"]]
+    """Acquisition partials -> (pickups_df, grades_df), VOR across every season."""
+    pickup_rows = [r for p in partials for r in p.get("pickups", [])]
     if not pickup_rows:
         return pd.DataFrame(columns=PICKUP_COLUMNS), pd.DataFrame(columns=GRADE_COLUMNS)
 
-    vor_rows = add_vor(started, replacement_levels(started))
-    rows = pickup_values(pickup_rows, vor_rows)
+    _, tagged, owners, _ = prepare_acquisitions(partials)
+    pickup_rows = [{**r, "owner": owners.get((r["season"], r["team_id"]), "??")} for r in pickup_rows]
+    rows = pickup_values(pickup_rows, tagged)
     rows = add_surplus(rows, faab_rates(rows))
 
     pickups_df = pd.DataFrame([{
@@ -98,27 +75,10 @@ def merge_waiver_value_partials(partials):
 
 def build_waiver_value_v2(league_id, years, current_year, swid, espn_s2):
     """Local, uncached path."""
-    partials = []
-    for year in years:
-        print(f"Processing {year}...")
-        try:
-            partials.append(compute_waiver_value_year(league_id, year, swid, espn_s2, current_year=current_year))
-        except Exception as e:
-            print(f"Failed to load {year}: {e}")
-    return merge_waiver_value_partials(partials)
+    return merge_waiver_value_partials(load_acquisition_partials(league_id, years, current_year, swid, espn_s2))
 
 
 def build_waiver_value_v2_cached(league_id, years, current_year, swid, espn_s2, bucket):
-    """Lambda path: closed seasons cached forever, current season always recomputed."""
-    partials = []
-    for year in years:
-        try:
-            partials.append(get_or_compute_year(
-                bucket=bucket, league_id=league_id, report="waiver_value", year=year,
-                is_closed=year < current_year,
-                compute_fn=lambda y=year: compute_waiver_value_year(
-                    league_id, y, swid, espn_s2, current_year=current_year, bucket=bucket),
-            ))
-        except Exception as e:
-            print(f"Failed to load {year}: {e}")
-    return merge_waiver_value_partials(partials)
+    """Lambda path: shares the cached acquisition partials."""
+    return merge_waiver_value_partials(
+        load_acquisition_partials_cached(league_id, years, current_year, swid, espn_s2, bucket))

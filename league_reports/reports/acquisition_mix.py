@@ -54,9 +54,10 @@ def compute_acquisition_mix_year(league_id, year, swid, espn_s2, current_year=No
     return {
         "started": started_rows_from(year, by_week, counted),
         "rosters": rosters,
-        "pickups": [{k: p[k] for k in ("season", "week", "team_id", "player_id")}
-                    for p in pickups(transactions, year, {}, {})],
-        "draft": [{"season": year, "team_id": p.team.team_id, "player_id": p.playerId} for p in league.draft],
+        "pickups": [{k: v for k, v in p.items() if k != "owner"}
+                    for p in pickups(transactions, year, {}, league.player_map)],
+        "draft": [{"season": year, "team_id": p.team.team_id, "player_id": p.playerId,
+                   "player": p.playerName, "bid": p.bid_amount} for p in league.draft],
         "owners": [{"season": year, "team_id": t.team_id, "owner": owner_initials(t)} for t in league.teams],
         "names": [{"player_id": pid, "name": league.player_map.get(pid, "")}
                   for pid in sorted({pid for r in rosters for pid in r["player_ids"]})],
@@ -76,7 +77,7 @@ def merge_acquisition_mix_partials(partials):
 
 
 def load_acquisition_partials(league_id, years, current_year, swid, espn_s2):
-    """Local, uncached path. Shared by the acquisition mix and trade value reports."""
+    """Local, uncached path. Shared by the acquisition mix, draft, waiver and trade value reports."""
     partials = []
     for year in years:
         print(f"Processing {year}...")

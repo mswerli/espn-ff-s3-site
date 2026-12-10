@@ -4,10 +4,8 @@ from collections import defaultdict
 
 import pandas as pd
 
-from league_reports.cache import get_or_compute_year
-from league_reports.espn_client import get_league
-from league_reports.player_value import add_vor, replacement_levels
-from league_reports.season_rows import counted_started_rows, owner_initials
+from league_reports.acquisitions import DRAFT, prepare_acquisitions
+from league_reports.reports.acquisition_mix import load_acquisition_partials, load_acquisition_partials_cached
 
 PICK_COLUMNS = ["Season", "Owner", "Player", "Position", "Bid", "Started Weeks",
                 "Started Points", "VOR", "Expected VOR", "Surplus", "VOR per $"]
@@ -15,16 +13,18 @@ GRADE_COLUMNS = ["Season", "Owner", "Picks", "Spent", "VOR", "Expected VOR", "Su
 
 
 def auction_picks(picks):
-    return [p for p in picks if p["bid"]]
+    return [p for p in picks if p.get("bid")]
 
 
-def pick_values(picks, vor_rows):
-    """One row per pick with the drafting team's started VOR that season."""
+def pick_values(picks, tagged_rows):
+    """One row per pick with the drafting team's started VOR credited to the
+    draft: it stops at that team's next acquisition of the player."""
     started = defaultdict(list)
     positions = {}
-    for r in vor_rows:
-        started[(r["season"], r["team_id"], r["player_id"])].append(r)
+    for r in tagged_rows:
         positions[r["player_id"]] = r["position"]
+        if r["source"] == DRAFT:
+            started[(r["season"], r["team_id"], r["player_id"])].append(r)
 
     rows = []
     for p in picks:
@@ -80,31 +80,16 @@ def manager_grades(pick_rows):
 
 # --- ESPN, cache and merge ------------------------------------------------
 
-def compute_draft_value_year(league_id, year, swid, espn_s2, current_year=None, bucket=None):
-    """JSON-safe partial for one season: counted started rows plus auction picks."""
-    league = get_league(league_id, year, swid, espn_s2)
-    is_closed_year = current_year is not None and year < current_year
-    started = counted_started_rows(league, league_id, year, is_closed_year, bucket)
-
-    owners = {t.team_id: owner_initials(t) for t in league.teams}
-    picks = auction_picks([
-        {"season": year, "team_id": p.team.team_id, "owner": owners.get(p.team.team_id, "??"),
-         "player_id": p.playerId, "player": p.playerName, "bid": p.bid_amount}
-        for p in league.draft
-    ])
-    return {"started": started, "picks": picks}
-
-
 def merge_draft_value_partials(partials):
-    """VOR is computed here, across every season, because the replacement
-    window rolls over season boundaries. Returns (picks_df, grades_df)."""
-    started = [r for p in partials for r in p["started"]]
-    picks = [r for p in partials for r in p["picks"]]
+    """Acquisition partials -> (picks_df, grades_df). VOR is computed across
+    every season because the replacement window rolls over season boundaries."""
+    picks = auction_picks([d for p in partials for d in p.get("draft", [])])
     if not picks:
         return pd.DataFrame(columns=PICK_COLUMNS), pd.DataFrame(columns=GRADE_COLUMNS)
 
-    vor_rows = add_vor(started, replacement_levels(started))
-    rows = pick_values(picks, vor_rows)
+    _, tagged, owners, _ = prepare_acquisitions(partials)
+    picks = [{**d, "owner": owners.get((d["season"], d["team_id"]), "??")} for d in picks]
+    rows = pick_values(picks, tagged)
     rows = add_surplus(rows, season_rates(rows))
 
     picks_df = pd.DataFrame([{
@@ -123,27 +108,10 @@ def merge_draft_value_partials(partials):
 
 def build_draft_value_v2(league_id, years, current_year, swid, espn_s2):
     """Local, uncached path."""
-    partials = []
-    for year in years:
-        print(f"Processing {year}...")
-        try:
-            partials.append(compute_draft_value_year(league_id, year, swid, espn_s2, current_year=current_year))
-        except Exception as e:
-            print(f"Failed to load {year}: {e}")
-    return merge_draft_value_partials(partials)
+    return merge_draft_value_partials(load_acquisition_partials(league_id, years, current_year, swid, espn_s2))
 
 
 def build_draft_value_v2_cached(league_id, years, current_year, swid, espn_s2, bucket):
-    """Lambda path: closed seasons cached forever, current season always recomputed."""
-    partials = []
-    for year in years:
-        is_closed = year < current_year
-        try:
-            partials.append(get_or_compute_year(
-                bucket=bucket, league_id=league_id, report="draft_value", year=year, is_closed=is_closed,
-                compute_fn=lambda y=year: compute_draft_value_year(
-                    league_id, y, swid, espn_s2, current_year=current_year, bucket=bucket),
-            ))
-        except Exception as e:
-            print(f"Failed to load {year}: {e}")
-    return merge_draft_value_partials(partials)
+    """Lambda path: shares the cached acquisition partials."""
+    return merge_draft_value_partials(
+        load_acquisition_partials_cached(league_id, years, current_year, swid, espn_s2, bucket))

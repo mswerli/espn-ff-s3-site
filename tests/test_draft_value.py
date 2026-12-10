@@ -19,9 +19,9 @@ def pick(player_id, bid, team_id=1, owner="AA", season=2024):
             "player_id": player_id, "player": f"P{player_id}", "bid": bid}
 
 
-def vor_row(player_id, vor, team_id=1, season=2024, week=1, points=10, position="RB"):
+def vor_row(player_id, vor, team_id=1, season=2024, week=1, points=10, position="RB", source="Draft"):
     return {"season": season, "week": week, "team_id": team_id, "player_id": player_id,
-            "position": position, "points": points, "vor": vor}
+            "position": position, "points": points, "vor": vor, "source": source}
 
 
 def matchup(week, home, away=None, tier="NONE"):
@@ -56,6 +56,12 @@ def test_pick_values_only_drafting_team_and_season():
     p1, p2 = pick_values([pick(1, 10), pick(2, 5)], rows)
     assert (p1["value"], p1["started_weeks"], p1["started_points"], p1["position"]) == (8, 2, 20, "RB")
     assert (p2["value"], p2["started_weeks"], p2["position"]) == (0, 0, "")
+
+
+def test_pick_values_stops_at_next_acquisition():
+    rows = [vor_row(1, 5, week=1), vor_row(1, 40, week=6, source="Waiver/FA")]
+    (p1,) = pick_values([pick(1, 10)], rows)
+    assert (p1["value"], p1["started_weeks"]) == (5, 1)
 
 
 def test_season_rates():
@@ -96,20 +102,27 @@ def started(season, week, player_id, points, team_id=1, position="RB"):
             "name": f"P{player_id}", "position": position, "points": points}
 
 
+def draft_entry(player_id, bid, team_id=1, season=2021):
+    return {"season": season, "team_id": team_id, "player_id": player_id, "player": f"P{player_id}", "bid": bid}
+
+
 def test_merge_values_only_auction_years():
-    snake_year = {"started": [started(2020, w, 9, 10) for w in range(1, 5)], "picks": []}
+    snake_year = {"started": [started(2020, w, 9, 10) for w in range(1, 5)],
+                  "draft": [draft_entry(9, 0, season=2020)], "owners": []}
     auction_year = {
         "started": [started(2021, 1, 1, 30), started(2021, 1, 2, 5, team_id=2)],
-        "picks": [pick(1, 40, season=2021), pick(2, 10, team_id=2, owner="BB", season=2021)],
+        "draft": [draft_entry(1, 40), draft_entry(2, 10, team_id=2)],
+        "owners": [{"season": 2021, "team_id": 1, "owner": "AA"}, {"season": 2021, "team_id": 2, "owner": "BB"}],
     }
     picks_df, grades_df = merge_draft_value_partials([snake_year, auction_year])
     assert set(picks_df["Season"]) == {2021}
     assert list(picks_df["Player"]) == ["P1", "P2"]
+    assert list(picks_df["Owner"]) == ["AA", "BB"]
     assert picks_df["Surplus"].sum() == pytest.approx(0)
     assert set(grades_df["Season"]) == {2021, "All"}
 
 
 def test_merge_empty_draft_keeps_columns():
-    picks_df, grades_df = merge_draft_value_partials([{"started": [], "picks": []}])
+    picks_df, grades_df = merge_draft_value_partials([{"started": [], "draft": []}])
     assert picks_df.empty and list(picks_df.columns) == PICK_COLUMNS
     assert grades_df.empty and list(grades_df.columns) == GRADE_COLUMNS
