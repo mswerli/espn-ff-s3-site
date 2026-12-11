@@ -30,8 +30,17 @@
       <h2>Acquisitions</h2>
       <p>Surplus is value over replacement while started, minus what the bid would normally buy that season.</p>
 
+      <label for="type-filter">Type</label>
+      <select id="type-filter">
+        <option value="draft">Draft picks</option>
+        <option value="waiver">Waiver pickups</option>
+      </select>
+
       <label for="season-filter">Season</label>
       <select id="season-filter"></select>
+
+      <label for="team-filter">Team</label>
+      <select id="team-filter"></select>
 
       <label for="order-filter">Show</label>
       <select id="order-filter">
@@ -41,23 +50,14 @@
     </div>
 
     <div class="card">
-      <h2>Draft Picks</h2>
+      <h2 id="table-title">Draft Picks</h2>
       <div class="table-wrapper">
-        <table id="draft-table">
+        <table id="acquisitions-table">
           <thead><tr></tr></thead>
           <tbody></tbody>
         </table>
       </div>
-    </div>
-
-    <div class="card">
-      <h2>Waiver Pickups</h2>
-      <div class="table-wrapper">
-        <table id="waiver-table">
-          <thead><tr></tr></thead>
-          <tbody></tbody>
-        </table>
-      </div>
+      <p id="empty-message" hidden>No acquisitions match these filters.</p>
     </div>
 
   </main>

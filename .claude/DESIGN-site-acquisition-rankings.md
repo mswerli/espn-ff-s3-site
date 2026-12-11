@@ -53,3 +53,23 @@ Touches `lambda_function.py`, a new `site/analytics/` page, `site/js/analytics.j
 - `template.yaml`: weekly Tuesday schedule runs `draft_value` and `waiver_value`.
 - Tests: 151 pass. Page checked in headless Chrome against the published CSVs: 2026 shows 168 picks and 357 pickups, no load errors.
 - Not deployed: the schedule change needs `make deploy-league`, the page needs `make publish-site`.
+
+## Commit 3: toggle, top 20, team filter (approved 2026-12-10)
+Request: show one table at a time (Draft or Waiver), limit to the top 20, and add a team filter.
+
+Size: XS. Touches `site/analytics/index.html` and `site/js/analytics.js` only.
+
+Implementation:
+- Controls row: Type (Draft picks / Waiver pickups), Season (latest first, plus All), Team (All plus each owner), Show (Best first / Worst first).
+- One table. Its heading and columns follow Type; `analytics.js` keeps one table config per type and renders only the selected one.
+- Filters apply in order: type, season, team, then sort by Surplus in the chosen order and keep the first 20 (`TOP_N = 20`).
+- Team options are the owners across both files, sorted, so the list doesn't jump when Type changes. A team with no rows for a filter shows an empty-table message.
+- Clicking a column header still re-sorts, but only the 20 rows shown.
+
+Testing: no JS tests. Check in headless Chrome on the local preview: each type renders 20 rows or fewer, a team filter shows only that owner, Worst first starts with the most negative surplus. `make test` still passes.
+
+Self-review: no data or Lambda changes. Publishing needs `make publish-site` (separate OK).
+
+## Commit 3 result (2026-12-10)
+- One table with Type, Season, Team and Show controls; top 20 after filters.
+- Checked in headless Chrome on the preview: 20 rows per type, team filter returns only that owner, Worst first sorts ascending, draft 2019 (snake year) shows the empty message, no load errors.
