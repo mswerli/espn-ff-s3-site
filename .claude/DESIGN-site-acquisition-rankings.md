@@ -3,13 +3,21 @@
 ## Request
 Only the pick-level rankings reach the Lambda output and the website: `draft_pick_value.csv` and `waiver_pickup_value.csv`. Manager grades, trade value and acquisition mix stay local (scripts only). This is for fun, not decisions.
 
-## Size: S
+Status: commit 1 approved (2026-12-10, "Option 1, build it and redeploy")
+
+## Size: S, as two commits
+- Commit 1 (Lambda): `lambda_function.py`, `template.yaml`, new `tests/test_lambda_uploads.py`. Then a SAM redeploy and one Lambda run.
+- Commit 2 (site page): items 2 and 3 below. Not yet approved.
+
+Found 2026-12-10: the first deployed run failed the draft, waiver and acquisition steps with S3 AccessDenied, because the Lambda role's PutObject list (`template.yaml`) never got their files.
+
 Touches `lambda_function.py`, a new `site/analytics/` page, `site/js/analytics.js` and `site/js/common.js` (nav entry). No changes to `league_reports/`.
 
 ## Implementation
 1. `lambda_function.py`
    - `_step_draft_value` and `_step_waiver_value` upload only the picks/pickups CSV; the grades frames are discarded.
    - Remove `acquisition_mix` from `DEFAULT_STEPS` and `STEPS`, and remove its label and imports. `scripts/` still produce every CSV locally.
+   - `template.yaml`: add `draft_pick_value.csv` and `waiver_pickup_value.csv` to the role's PutObject list.
 2. `site/analytics/index.html` + `site/js/analytics.js`, modelled on `records`:
    - Two tables, "Draft picks" and "Waiver pickups", loaded with `loadData` and made sortable with `makeTableSortable`.
    - A season selector (default: latest season) and a Best/Worst toggle (sort by Surplus descending or ascending).
@@ -21,11 +29,19 @@ Touches `lambda_function.py`, a new `site/analytics/` page, `site/js/analytics.j
 
 ## Testing
 - `python -m py_compile lambda_function.py`.
-- Existing Lambda handler test for unknown steps, if one exists, is updated for the removed `acquisition_mix` step.
+- No Lambda handler tests exist and boto3 isn't installed locally, so `tests/test_lambda_uploads.py` reads source text:
+  - every root-level `_upload_csv`/`_upload_json` filename in `lambda_function.py` is in the template's PutObject list (fails today for the two pick files);
+  - `acquisition_mix` is not a Lambda step.
+- After redeploy: run the Lambda's default steps and confirm all succeed and both CSVs are in the bucket.
 - The site has no JS tests. Check it manually with the local dev preview, using the CSVs regenerated locally.
 - `make test` passes (no Python logic changes).
 
 ## Self-review
 - Removing `acquisition_mix` from the Lambda drops three S3 outputs. Old copies stay in the bucket until deleted, and nothing deletes them here.
 - Pick rows have no Signal column (it is a grade field), so the page shows no luck labels.
-- Deploying (SAM) and the S3 upload are not part of this change. Each needs a separate OK.
+- The redeploy and Lambda run for commit 1 are approved. Commit 2's site publish needs a separate OK.
+
+## Commit 1 result (2026-12-10)
+- `lambda_function.py`: draft and waiver steps upload only the picks CSVs; `acquisition_mix` step, label and imports removed.
+- `template.yaml`: role may write `draft_pick_value.csv` and `waiver_pickup_value.csv`.
+- `tests/test_lambda_uploads.py` added; failed before the change, 149 tests pass after.
