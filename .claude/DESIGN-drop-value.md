@@ -77,3 +77,15 @@ Pure drops (no add) must be in the cached transactions. Only WAIVER and FREEAGEN
 - Tests (`tests/test_drop_value.py`): a chained drop credits A only with B's starts, and C's starts go to B's drop. The duplicate same-week test now expects the later drop to get the value.
 - Going live: Lambda deploy and a `drop_value` run (separate OK). No cache change; values are computed at merge time.
 - Result: `window_ends` replaces `window_end` and the `seen` rule; 161 tests pass. Local run: James Conner 2021 now credits AK's week 3 drop (66.47) and CR's week 1 drop gets 0. Owner totals fall (CC 577 -> 346); a few rise where dropped negative-VOR starts drop out (MC 69 -> 93). A trade keeps the window open, so the receiving team's starts still count.
+
+## Amendment: add/drop totals with net VOR (approved 2026-12-10)
+- Request: the totals table shows Drop VOR Given Up, Add VOR Gained and Net VOR (gain or loss from the waiver wire).
+- Decisions: Add VOR Gained = the pickup's started VOR for the claiming team (the waiver table's VOR column, not surplus). Columns: Season, Owner, Adds, Drops, Add VOR Gained, Drop VOR Given Up, Net VOR. Started Elsewhere is dropped from totals.
+- Size S:
+  - `league_reports/reports/drop_value.py`: `drop_totals` becomes `add_drop_totals(pickup_rows, drop_rows)`, keyed by season and owner over both lists. Pickup VOR comes from `waiver_value.pickup_values`, reused as is. Net VOR = Add VOR Gained - Drop VOR Given Up.
+  - The file stays `drop_totals.csv`, so the IAM list, schedule and Lambda step don't change.
+  - `site/js/analytics.js` / `index.html`: the Type option becomes "Add/drop totals", sorted by Net VOR. Season = All sums every numeric column, rounded to 2 places.
+- Tests: `tests/test_drop_value.py` replaces the totals test: an owner with only adds or only drops still gets a row, and Net = adds minus drops.
+- Going live: Lambda deploy, a `drop_value` run and a site publish (separate OK).
+- Also (user request): the page's intro states units (fantasy points, started weeks only) and a collapsed "How the numbers are calculated" section explains replacement level, VOR, Expected VOR, Surplus, VOR Let Go and the totals.
+- Result: 161 tests pass. Local run: per-owner Add VOR Gained matches the published waiver VOR within row rounding (TM 546.0 vs 545.8). Headless Chrome on the preview: all-season totals DW +485.77 top, AC -196.14 bottom; the details section renders closed.

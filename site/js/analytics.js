@@ -26,11 +26,11 @@ const tables = {
     rows: []
   },
   dropTotals: {
-    title: "Drop Totals",
+    title: "Add/Drop Totals",
     file: "drop_totals.csv",
-    columns: ["Season", "Owner", "Drops", "Started Elsewhere", "VOR Let Go"],
-    sortBy: "VOR Let Go",
-    sumAcrossSeasons: ["Drops", "Started Elsewhere", "VOR Let Go"],
+    columns: ["Season", "Owner", "Adds", "Drops", "Add VOR Gained", "Drop VOR Given Up", "Net VOR"],
+    sortBy: "Net VOR",
+    sumAcrossSeasons: ["Adds", "Drops", "Add VOR Gained", "Drop VOR Given Up", "Net VOR"],
     rows: []
   }
 };
@@ -49,7 +49,8 @@ function sumBySeason(rows, fields) {
     const total = byOwner[r.Owner] ||= { Season: "All", Owner: r.Owner, ...Object.fromEntries(fields.map(f => [f, 0])) };
     fields.forEach(f => { total[f] += Number(r[f]); });
   });
-  return Object.values(byOwner).map(t => ({ ...t, "VOR Let Go": t["VOR Let Go"].toFixed(2) }));
+  const round = t => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, typeof v === "number" ? Math.round(v * 100) / 100 : v]));
+  return Object.values(byOwner).map(round);
 }
 
 function topRows(t, season, team, order) {

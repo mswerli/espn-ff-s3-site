@@ -6,9 +6,10 @@ import pandas as pd
 
 from league_reports.acquisitions import prepare_acquisitions
 from league_reports.reports.acquisition_mix import load_acquisition_partials, load_acquisition_partials_cached
+from league_reports.reports.waiver_value import pickup_values
 
 DROP_COLUMNS = ["Season", "Week", "Owner", "Player", "Position", "Started Weeks", "VOR Let Go", "Started By"]
-TOTAL_COLUMNS = ["Season", "Owner", "Drops", "Started Elsewhere", "VOR Let Go"]
+TOTAL_COLUMNS = ["Season", "Owner", "Adds", "Drops", "Add VOR Gained", "Drop VOR Given Up", "Net VOR"]
 
 
 def window_ends(drop_rows):
@@ -43,14 +44,16 @@ def started_by(weeks, owners):
     return ", ".join(o for o, _ in sorted(vor.items(), key=lambda kv: -kv[1]))
 
 
-def drop_totals(rows):
-    totals = defaultdict(lambda: {"drops": 0, "started_elsewhere": 0, "vor": 0.0})
-    for r in rows:
-        t = totals[(r["season"], r["owner"])]
-        t["drops"] += 1
-        t["started_elsewhere"] += bool(r["started_weeks"])
-        t["vor"] += r["vor"]
-    return [{"season": s, "owner": o, **t} for (s, o), t in sorted(totals.items())]
+def add_drop_totals(pickup_rows, drop_rows):
+    """Per season and owner: pickup VOR gained, drop VOR given up, and the net."""
+    totals = defaultdict(lambda: {"adds": 0, "drops": 0, "add_vor": 0.0, "drop_vor": 0.0})
+    for kind, rows in (("add", pickup_rows), ("drop", drop_rows)):
+        for r in rows:
+            t = totals[(r["season"], r["owner"])]
+            t[f"{kind}s"] += 1
+            t[f"{kind}_vor"] += r["vor"]
+    return [{"season": s, "owner": o, **t, "net": t["add_vor"] - t["drop_vor"]}
+            for (s, o), t in sorted(totals.items())]
 
 
 def player_positions(partials, tagged_rows):
@@ -83,10 +86,13 @@ def merge_drop_value_partials(partials):
         "Started By": r["started_by"],
     } for r in rows], columns=DROP_COLUMNS).sort_values("VOR Let Go", ascending=False)
 
+    pickup_rows = [{**r, "owner": owners.get((r["season"], r["team_id"]), "??"), "vor": r["value"]}
+                   for r in pickup_values([r for p in partials for r in p.get("pickups", [])], tagged)]
     totals_df = pd.DataFrame([{
-        "Season": t["season"], "Owner": t["owner"], "Drops": t["drops"],
-        "Started Elsewhere": t["started_elsewhere"], "VOR Let Go": round(t["vor"], 2),
-    } for t in drop_totals(rows)], columns=TOTAL_COLUMNS)
+        "Season": t["season"], "Owner": t["owner"], "Adds": t["adds"], "Drops": t["drops"],
+        "Add VOR Gained": round(t["add_vor"], 2), "Drop VOR Given Up": round(t["drop_vor"], 2),
+        "Net VOR": round(t["net"], 2),
+    } for t in add_drop_totals(pickup_rows, rows)], columns=TOTAL_COLUMNS)
     return drops_df, totals_df
 
 

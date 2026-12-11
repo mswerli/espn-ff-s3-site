@@ -1,5 +1,5 @@
 from league_reports.acquisitions import drops
-from league_reports.reports.drop_value import drop_totals, drop_values, started_by
+from league_reports.reports.drop_value import add_drop_totals, drop_values, started_by
 
 
 def started(week, team_id, vor, player_id=10, season=2024):
@@ -34,10 +34,11 @@ def test_duplicate_same_week_drop_credits_the_later_one():
     assert vor_let_go([drop(4), drop(4)], tagged) == [0, 4.0]
 
 
-def test_unstarted_drop_counts_in_totals():
-    rows = [{"season": 2024, "owner": "MS", "started_weeks": 0, "vor": 0.0},
-            {"season": 2024, "owner": "MS", "started_weeks": 2, "vor": 8.5}]
-    assert drop_totals(rows) == [{"season": 2024, "owner": "MS", "drops": 2, "started_elsewhere": 1, "vor": 8.5}]
+def test_add_drop_totals_net_and_one_sided_owners():
+    row = lambda owner, vor: {"season": 2024, "owner": owner, "vor": vor}
+    totals = add_drop_totals([row("MS", 20.0), row("MS", 5.0), row("CC", 3.0)], [row("MS", 8.5), row("DK", 4.0)])
+    assert [(t["owner"], t["adds"], t["drops"], t["net"]) for t in totals] == [
+        ("CC", 1, 0, 3.0), ("DK", 0, 1, -4.0), ("MS", 2, 1, 16.5)]
 
 
 def test_started_by_orders_by_vor():
