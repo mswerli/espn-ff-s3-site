@@ -10,6 +10,7 @@ from league_reports.player_value import add_vor, replacement_levels
 
 DRAFT, PICKUP, TRADE, OTHER = "Draft", "Waiver/FA", "Trade", "Other"
 PICKUP_TYPES = {"WAIVER": "Waiver", "FREEAGENT": "Free Agent"}
+DROP_TYPES = {"WAIVER", "FREEAGENT", "ROSTER"}
 
 
 def detect_trades(rosters, pickups, draft=()):
@@ -91,6 +92,16 @@ def pickups(transactions, season, owners, names):
                 "player": names.get(i["player_id"], ""), "type": PICKUP_TYPES[t["type"]], "bid": t["bid"],
             })
     return rows
+
+
+def drops(transactions, season, names):
+    """One row per DROP in an executed waiver, free-agent or drop-only (ROSTER) transaction."""
+    return [
+        {"season": season, "week": t["week"], "team_id": i["from_team_id"],
+         "player_id": i["player_id"], "player": names.get(i["player_id"], "")}
+        for t in transactions if t["type"] in DROP_TYPES and t["status"] == "EXECUTED"
+        for i in t["items"] if i["type"] == "DROP"
+    ]
 
 
 def prepare_acquisitions(partials):

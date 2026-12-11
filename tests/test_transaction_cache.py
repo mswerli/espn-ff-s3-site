@@ -33,12 +33,14 @@ def test_trim_keeps_waivers_and_executed_free_agents():
         txn("f2", "FREEAGENT", status="CANCELED"),
         txn("l1", "LINEUP"),
         txn("d1", "DRAFT"),
-        txn("r1", "ROSTER"),
+        txn("r1", "ROSTER", items=[item("DROP", 2, 7, 0)]),
+        txn("r2", "ROSTER", status="CANCELED", items=[item("DROP", 3, 7, 0)]),
         txn("t1", "TRADE_ACCEPT"),
     ]
     rows = trim_transactions(raw)
     assert [(r["id"], r["status"], r["bid"]) for r in rows] == [
-        ("w1", "EXECUTED", 12), ("w2", "FAILED_PLAYERALREADYDROPPED", 30), ("f1", "EXECUTED", 0)]
+        ("w1", "EXECUTED", 12), ("w2", "FAILED_PLAYERALREADYDROPPED", 30), ("f1", "EXECUTED", 0),
+        ("r1", "EXECUTED", 0)]
 
 
 def test_trim_items_renamed_and_filtered():

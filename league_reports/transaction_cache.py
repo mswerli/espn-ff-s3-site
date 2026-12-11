@@ -1,10 +1,11 @@
 """Per-season waiver/free-agent transactions cache (.claude/DESIGN-transaction-cache.md).
 
-Source: ESPN's mTransactions2 view, one call per scoring period. Trades are
+Source: ESPN's mTransactions2 view, one call per scoring period. Drops with no
+add come as type ROSTER and are kept too. Trades are
 deliberately not kept - ESPN's trade records are incomplete; trades are
 detected from roster changes instead (phase 6).
 
-Key: s3://<bucket>/leagues/<league_id>/raw/<year>/transactions.json
+Key: s3://<bucket>/leagues/<league_id>/raw/<year>/transactions_v2.json
 Row: {id, type, status, team_id, week, bid, date,
       items: [{type, player_id, from_team_id, to_team_id}]}
 team id 0 means free agency.
@@ -16,13 +17,13 @@ KEPT_ITEM_TYPES = {"ADD", "DROP"}
 
 
 def _cache_key(league_id, year):
-    return f"leagues/{league_id}/raw/{year}/transactions.json"
+    return f"leagues/{league_id}/raw/{year}/transactions_v2.json"
 
 
 def _is_kept(t):
     if t["type"] == "WAIVER":
         return True
-    return t["type"] == "FREEAGENT" and t.get("status") == "EXECUTED"
+    return t["type"] in ("FREEAGENT", "ROSTER") and t.get("status") == "EXECUTED"
 
 
 def _trim(t):

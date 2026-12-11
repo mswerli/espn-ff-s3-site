@@ -4,7 +4,7 @@ from collections import defaultdict
 
 import pandas as pd
 
-from league_reports.acquisitions import DRAFT, OTHER, PICKUP, TRADE, pickups, prepare_acquisitions
+from league_reports.acquisitions import DRAFT, OTHER, PICKUP, TRADE, drops, pickups, prepare_acquisitions
 from league_reports.cache import get_or_compute_year
 from league_reports.espn_client import get_league
 from league_reports.owners import owner_label
@@ -57,6 +57,7 @@ def compute_acquisition_mix_year(league_id, year, swid, espn_s2, current_year=No
         "rosters": rosters,
         "pickups": [{k: v for k, v in p.items() if k != "owner"}
                     for p in pickups(transactions, year, {}, league.player_map)],
+        "drops": drops(transactions, year, league.player_map),
         "draft": [{"season": year, "team_id": p.team.team_id, "player_id": p.playerId,
                    "player": p.playerName, "bid": p.bid_amount} for p in league.draft],
         "owners": [{"season": year, "team_id": t.team_id, "owner": owner_initials(t)} for t in league.teams],
@@ -101,7 +102,7 @@ def load_acquisition_partials_cached(league_id, years, current_year, swid, espn_
     for year in years:
         try:
             partials.append(get_or_compute_year(
-                bucket=bucket, league_id=league_id, report="acquisition_mix", year=year,
+                bucket=bucket, league_id=league_id, report="acquisition_partials", year=year,
                 is_closed=year < current_year,
                 compute_fn=lambda y=year: compute_acquisition_mix_year(
                     league_id, y, swid, espn_s2, current_year=current_year, bucket=bucket),
