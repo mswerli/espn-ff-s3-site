@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Acquisitions</title>
+  <link rel="stylesheet" href="/style.css" />
+  <script src="/js/common.js"></script>
+</head>
+
+<body>
+
+<header class="app-header">
+  <button id="nav-toggle" class="nav-toggle" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Menu">
+    <span></span><span></span><span></span>
+  </button>
+  <div>
+    <a class="site-title" id="site-title" href="/">Fantasy League</a>
+    <p class="subtitle" id="site-subtitle" hidden></p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="sidebar" class="sidebar" aria-label="Pages"></nav>
+  <div id="nav-scrim" class="nav-scrim"></div>
+
+  <main class="container">
+
+    <div class="card">
+      <h2>Acquisitions</h2>
+      <p>Every number here is in <strong>fantasy points</strong> (this league's scoring), counted only in weeks
+        the player was in a starting lineup. <strong>VOR</strong> (value over replacement) is how many points a player
+        scored above what a freely available player at the same position would have.</p>
+
+      <details>
+        <summary>How the numbers are calculated</summary>
+        <p><strong>Replacement level.</strong> For each week and position: take every player started at that
+          position across the league in the previous 17 weeks (rolling back into last season early on), work out each
+          one's average points per start (players with at least 3 starts), and use the 25th percentile of those
+          averages. A starter scoring 18 when the replacement level is 10 earns 8 VOR that week. Bench weeks earn
+          nothing, and a start below replacement level counts as negative.</p>
+        <p><strong>VOR.</strong> A player's weekly VOR added up over the weeks a team started him. A total of 40 VOR
+          means 40 points more than a replacement-level starter would have scored for that team.</p>
+        <p><strong>Expected VOR.</strong> What a typical acquisition at that price returned that season: a straight
+          line fitted through every draft pick's VOR against its auction bid, per season. Waiver pickups are fitted
+          by FAAB bid, per season and week band (weeks 1-4, 5-9, 10+), since early claims usually return more.</p>
+        <p><strong>Surplus.</strong> VOR minus Expected VOR. Positive means the pick or claim beat what that money
+          usually buys; a $2 pick with 60 VOR beats a $60 pick with 70 VOR.</p>
+        <p><strong>VOR Let Go.</strong> For each drop, the VOR the player earned starting for the next team that
+          held him, until that team dropped him (a trade passes him on). A player nobody started counts as 0.</p>
+        <p><strong>Add/drop totals.</strong> Add VOR Gained is the VOR from an owner's pickups while they started
+          him. Drop VOR Given Up is the VOR Let Go across their drops. Net VOR is the difference: positive means the
+          owner gained more from the waiver wire than they handed to others.</p>
+        <p>Draft rankings cover auction seasons (2021 on). This is for fun: one season of starts is a small sample,
+          and luck drives a lot of it.</p>
+      </details>
+
+      <label for="type-filter">Type</label>
+      <select id="type-filter">
+        <option value="draft">Draft picks</option>
+        <option value="waiver">Waiver pickups</option>
+        <option value="drops">Drops</option>
+        <option value="dropTotals">Add/drop totals</option>
+      </select>
+
+      <label for="season-filter">Season</label>
+      <select id="season-filter"></select>
+
+      <label for="team-filter">Team</label>
+      <select id="team-filter"></select>
+
+      <label for="order-filter">Show</label>
+      <select id="order-filter">
+        <option value="high">Highest first</option>
+        <option value="low">Lowest first</option>
+      </select>
+    </div>
+
+    <div class="card">
+      <h2 id="table-title">Draft Picks</h2>
+      <div class="table-wrapper">
+        <table id="acquisitions-table">
+          <thead><tr></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p id="empty-message" hidden>No acquisitions match these filters.</p>
+    </div>
+
+  </main>
+</div>
+
+<script src="/js/analytics.js"></script>
+
+</body>
+</html>

@@ -4,6 +4,7 @@ from collections import defaultdict, Counter
 import pandas as pd
 
 from league_reports.espn_client import get_league
+from league_reports.owners import espn_initials
 
 
 def build_owner_habits(league_id, years, swid, espn_s2):
@@ -25,7 +26,7 @@ def build_owner_habits(league_id, years, swid, espn_s2):
             if not team.owners or not team.owners[0].get('id'):
                 continue
             owner_id = team.owners[0]['id']
-            initials = f"{team.owners[0]['firstName'][0]}{team.owners[0]['lastName'][0]}"
+            initials = espn_initials(team.owners)
             team_id_to_owner[team.team_id] = owner_id
             owner_initials[owner_id] = initials
 

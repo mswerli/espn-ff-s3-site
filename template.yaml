@@ -291,7 +291,7 @@ Resources:
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
-              # s3:PutObject scoped to exactly the 9 files the Lambda
+              # s3:PutObject scoped to exactly the 13 files the Lambda
               # writes (.claude/DESIGN.md decision #7's table) - NOT a bucket-wide
               # or prefix wildcard. The bucket root is a flat namespace
               # shared with index.html/style.css/league_config.json (which
@@ -309,6 +309,10 @@ Resources:
                   - !Sub "arn:aws:s3:::${SiteBucketName}/survivor_results.json"
                   - !Sub "arn:aws:s3:::${SiteBucketName}/weekly_payout_winners.json"
                   - !Sub "arn:aws:s3:::${SiteBucketName}/weekly_summary.json"
+                  - !Sub "arn:aws:s3:::${SiteBucketName}/draft_pick_value.csv"
+                  - !Sub "arn:aws:s3:::${SiteBucketName}/waiver_pickup_value.csv"
+                  - !Sub "arn:aws:s3:::${SiteBucketName}/dropped_player_value.csv"
+                  - !Sub "arn:aws:s3:::${SiteBucketName}/drop_totals.csv"
         - PolicyName: ReadConfig
           PolicyDocument:
             Version: "2012-10-17"
@@ -492,7 +496,7 @@ Resources:
         # weekly_summary_v2 is deliberately NOT in this list - it's covered by
         # its own payout-tier schedules below, which already close out the
         # week (last run Tue 01:00, before this 17:00 run).
-        Input: '{"steps": ["history", "head_to_head_v2", "advanced_history_v2", "records_v2"]}'
+        Input: '{"steps": ["history", "head_to_head_v2", "advanced_history_v2", "records_v2", "draft_value", "waiver_value", "drop_value"]}'
 
   # Payout tier: weekly_summary_v2 only, hourly, windowed around actual NFL game times
   # (America/Chicago, matching the weekly tier above). AWS Scheduler cron can't express a

@@ -57,6 +57,7 @@ import pandas as pd
 from league_reports.box_score_cache import get_box_scores
 from league_reports.espn_client import get_league
 from league_reports.reports.weekly_payouts import build_team_weeks, pick_payout_winner
+from league_reports.owners import espn_initials
 
 # DESIGN.md decision #15f: this used to hardcode who-dat's own inside-joke
 # trophy names as the fallback for *every* league's "awards" block, which
@@ -112,7 +113,7 @@ def calculate_team_efficiency(team, lineup, config, week):
     return {
         "Week": week,
         "Team Name": team.team_name,
-        "Owner": f"{team.owners[0]['firstName'][0]}{team.owners[0]['lastName'][0]}" if team.owners else "N/A",
+        "Owner": espn_initials(team.owners),
         "Actual Points": round(actual, 2),
         "Optimal Points": round(optimal, 2),
         "Efficiency %": round(efficiency, 2),

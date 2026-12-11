@@ -35,6 +35,7 @@ Rule schema (one entry of weekly_payouts_config.json's week -> rule map):
   "label":  optional display text override (decision #15e)
 """
 from collections import namedtuple
+from league_reports.owners import espn_initials
 
 # "slots" keys that name a lineup slot rather than a player position. A
 # player started at flex still has position RB/WR/TE, so matching "FLEX"
@@ -64,7 +65,7 @@ def matchup_result(score, opponent_score):
 def owner_initials(team):
     """Same format as weekly_summary_v2's efficiency rows - the front end
     joins payouts, efficiency and survivor on this string."""
-    return f"{team.owners[0]['firstName'][0]}{team.owners[0]['lastName'][0]}" if team.owners else "N/A"
+    return espn_initials(team.owners)
 
 
 def build_team_weeks(box_scores, team_lookup):

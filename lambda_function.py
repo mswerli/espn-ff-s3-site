@@ -58,6 +58,9 @@ from league_reports.config import load_all_config, year_range
 from league_reports.espn_client import get_league
 from league_reports.reports.advanced_history import build_advanced_history
 from league_reports.reports.advanced_history_v2 import build_advanced_history_v2_cached
+from league_reports.reports.draft_value import build_draft_value_v2_cached
+from league_reports.reports.waiver_value import build_waiver_value_v2_cached
+from league_reports.reports.drop_value import build_drop_value_v2_cached
 from league_reports.reports.head_to_head import build_head_to_head
 from league_reports.reports.head_to_head_v2 import build_head_to_head_v2_cached
 from league_reports.reports.history import build_history
@@ -239,7 +242,7 @@ def _step_weekly_summary(league_config, payouts_config, creds, bucket):
     _upload_json(winners, "weekly_payout_winners.json", bucket)
 
 
-def _step_head_to_head_v2(league_config, creds, bucket):
+def _step_head_to_head_v2(league_config, owner_map, creds, bucket):
     league_id = league_config["league_id"]
     df = build_head_to_head_v2_cached(
         league_id=league_id,
@@ -248,6 +251,7 @@ def _step_head_to_head_v2(league_config, creds, bucket):
         swid=creds["swid"],
         espn_s2=creds["espn_s2"],
         bucket=bucket,
+        owner_map=owner_map,
     )
     _upload_csv(df, "head_to_head_lifetime.csv", bucket)
 
@@ -268,7 +272,7 @@ def _step_advanced_history_v2(league_config, owner_map, creds, bucket):
     _upload_csv(df, "advanced_team_metrics.csv", bucket, skip_if_empty=True)
 
 
-def _step_records_v2(league_config, creds, bucket):
+def _step_records_v2(league_config, owner_map, creds, bucket):
     league_id = league_config["league_id"]
     df = build_records_v2_cached(
         league_id=league_id,
@@ -277,8 +281,50 @@ def _step_records_v2(league_config, creds, bucket):
         swid=creds["swid"],
         espn_s2=creds["espn_s2"],
         bucket=bucket,
+        owner_map=owner_map,
     )
     _upload_csv(df, "all_time_records.csv", bucket)
+
+
+
+def _step_draft_value(league_config, owner_map, creds, bucket):
+    picks_df, _grades_df = build_draft_value_v2_cached(
+        league_id=league_config["league_id"],
+        years=year_range(league_config, span="box_score"),
+        current_year=league_config["years"]["current"],
+        swid=creds["swid"],
+        espn_s2=creds["espn_s2"],
+        bucket=bucket,
+        owner_map=owner_map,
+    )
+    _upload_csv(picks_df, "draft_pick_value.csv", bucket)
+
+
+def _step_waiver_value(league_config, owner_map, creds, bucket):
+    pickups_df, _grades_df = build_waiver_value_v2_cached(
+        league_id=league_config["league_id"],
+        years=year_range(league_config, span="box_score"),
+        current_year=league_config["years"]["current"],
+        swid=creds["swid"],
+        espn_s2=creds["espn_s2"],
+        bucket=bucket,
+        owner_map=owner_map,
+    )
+    _upload_csv(pickups_df, "waiver_pickup_value.csv", bucket)
+
+
+def _step_drop_value(league_config, owner_map, creds, bucket):
+    drops_df, totals_df = build_drop_value_v2_cached(
+        league_id=league_config["league_id"],
+        years=year_range(league_config, span="box_score"),
+        current_year=league_config["years"]["current"],
+        swid=creds["swid"],
+        espn_s2=creds["espn_s2"],
+        bucket=bucket,
+        owner_map=owner_map,
+    )
+    _upload_csv(drops_df, "dropped_player_value.csv", bucket)
+    _upload_csv(totals_df, "drop_totals.csv", bucket)
 
 
 def _build_weekly_overview(league_config, payouts_config, creds, bucket, target_year, is_current,
@@ -433,13 +479,19 @@ STEPS = {
     "weekly_summary": lambda league_config, owner_map, payouts_config, creds, bucket, year:
         _step_weekly_summary(league_config, payouts_config, creds, bucket),
     "head_to_head_v2": lambda league_config, owner_map, payouts_config, creds, bucket, year:
-        _step_head_to_head_v2(league_config, creds, bucket),
+        _step_head_to_head_v2(league_config, owner_map, creds, bucket),
     "advanced_history_v2": lambda league_config, owner_map, payouts_config, creds, bucket, year:
         _step_advanced_history_v2(league_config, owner_map, creds, bucket),
     "records_v2": lambda league_config, owner_map, payouts_config, creds, bucket, year:
-        _step_records_v2(league_config, creds, bucket),
+        _step_records_v2(league_config, owner_map, creds, bucket),
     "weekly_summary_v2": lambda league_config, owner_map, payouts_config, creds, bucket, year:
         _step_weekly_summary_v2(league_config, payouts_config, creds, bucket, year=year),
+    "draft_value": lambda league_config, owner_map, payouts_config, creds, bucket, year:
+        _step_draft_value(league_config, owner_map, creds, bucket),
+    "waiver_value": lambda league_config, owner_map, payouts_config, creds, bucket, year:
+        _step_waiver_value(league_config, owner_map, creds, bucket),
+    "drop_value": lambda league_config, owner_map, payouts_config, creds, bucket, year:
+        _step_drop_value(league_config, owner_map, creds, bucket),
 }
 
 STEP_LABELS = {
@@ -453,13 +505,18 @@ STEP_LABELS = {
     "advanced_history_v2": "Advanced team metrics (v2)",
     "records_v2": "All-time records (v2)",
     "weekly_summary_v2": "Weekly summaries / payouts / survivor pool (v2)",
+    "draft_value": "Auction draft value",
+    "waiver_value": "Waiver pickup value",
+    "drop_value": "Dropped player value",
 }
 
 # Cutover (decision #13): head_to_head/advanced_history/records/weekly_summary
 # run via their _v2 replacements now, not the legacy modules. history has no
 # _v2 counterpart and stays legacy. owner_habits stays excluded (draft picks
-# only change on draft day - never implicit, decision #10b).
-DEFAULT_STEPS = ["history", "head_to_head_v2", "advanced_history_v2", "records_v2", "weekly_summary_v2"]
+# only change on draft day - never implicit, decision #10b). draft_value does
+# run by default: pick values move weekly as drafted players score.
+DEFAULT_STEPS = ["history", "head_to_head_v2", "advanced_history_v2", "records_v2", "weekly_summary_v2",
+                 "draft_value", "waiver_value", "drop_value"]
 
 
 def handler(event, context):

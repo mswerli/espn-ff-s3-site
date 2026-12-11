@@ -26,14 +26,12 @@ def _cache_key(league_id, report, year):
     return f"leagues/{league_id}/cache/{report}/{year}.json"
 
 
-def get_cached_year(bucket, league_id, report, year):
-    """Returns the cached partial for (league_id, report, year), or None if
-    nothing's cached yet for it."""
+def get_json(bucket, key):
+    """JSON object at s3://bucket/key, or None if it doesn't exist."""
     import boto3
     from botocore.exceptions import ClientError
 
     client = boto3.client("s3")
-    key = _cache_key(league_id, report, year)
     try:
         obj = client.get_object(Bucket=bucket, Key=key)
     except ClientError as e:
@@ -43,18 +41,27 @@ def get_cached_year(bucket, league_id, report, year):
     return json.loads(obj["Body"].read())
 
 
-def put_cached_year(bucket, league_id, report, year, data):
-    """Writes (overwrites) the cached partial for (league_id, report, year)."""
+def put_json(bucket, key, data):
+    """Writes (overwrites) data as JSON at s3://bucket/key."""
     import boto3
 
-    client = boto3.client("s3")
-    key = _cache_key(league_id, report, year)
-    client.put_object(
+    boto3.client("s3").put_object(
         Bucket=bucket,
         Key=key,
         Body=json.dumps(data).encode("utf-8"),
         ContentType="application/json",
     )
+
+
+def get_cached_year(bucket, league_id, report, year):
+    """Returns the cached partial for (league_id, report, year), or None if
+    nothing's cached yet for it."""
+    return get_json(bucket, _cache_key(league_id, report, year))
+
+
+def put_cached_year(bucket, league_id, report, year, data):
+    """Writes (overwrites) the cached partial for (league_id, report, year)."""
+    put_json(bucket, _cache_key(league_id, report, year), data)
 
 
 def get_or_compute_year(bucket, league_id, report, year, is_closed, compute_fn):

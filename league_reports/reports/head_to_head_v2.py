@@ -38,22 +38,20 @@ import pandas as pd
 
 from league_reports.cache import get_or_compute_year
 from league_reports.espn_client import get_league
+from league_reports.owners import espn_initials, owner_label
 
 
 def compute_head_to_head_year(league_id, year, swid, espn_s2):
     """Returns one season's contribution to the lifetime table, as a plain
-    JSON-safe dict: {"matchups": [...], "names": {owner_id: initials}}.
+    JSON-safe dict: {"season": year, "matchups": [...], "names": {team_id: initials}}.
+    Keyed by team ID; owner_map labels teams at merge time.
     Never raises for an ESPN-side per-season failure - callers loop years
     and already handle a missing/broken season the same way build_history()
     etc. do (skip it, keep going), so this lets the caller's try/except
     decide, same as every other report function's per-year loop body."""
     league = get_league(league_id, year, swid, espn_s2)
 
-    id_map = {team.team_id: team.owners[0]['id'] for team in league.teams}
-    names = {
-        team.owners[0]['id']: f"{team.owners[0]['firstName'][0]}{team.owners[0]['lastName'][0]}"
-        for team in league.teams
-    }
+    names = {str(team.team_id): espn_initials(team.owners) for team in league.teams}
 
     matchups = defaultdict(lambda: {
         'Wins': 0, 'Losses': 0, 'Ties': 0,
@@ -65,7 +63,7 @@ def compute_head_to_head_year(league_id, year, swid, espn_s2):
     reg_season_count = league.settings.reg_season_count
 
     for team in league.teams:
-        p1 = id_map[team.team_id]
+        p1 = team.team_id
         weeks = min(reg_season_count, len(team.schedule), len(team.outcomes), len(team.scores))
 
         for w in range(weeks):
@@ -80,7 +78,7 @@ def compute_head_to_head_year(league_id, year, swid, espn_s2):
             if outcome == 'U':
                 continue  # unplayed/undecided - the intentional fix noted above
 
-            p2 = id_map[opponent.team_id]
+            p2 = opponent.team_id
             p1_pts = team.scores[w]
             p2_pts = opponent.scores[w]
 
@@ -97,6 +95,7 @@ def compute_head_to_head_year(league_id, year, swid, espn_s2):
                 matchups[key]['Ties'] += 1
 
     return {
+        "season": year,
         "matchups": [
             {"owner_id": p1, "opponent_id": p2, **stats}
             for (p1, p2), stats in matchups.items()
@@ -105,7 +104,7 @@ def compute_head_to_head_year(league_id, year, swid, espn_s2):
     }
 
 
-def merge_head_to_head_partials(year_partials):
+def merge_head_to_head_partials(year_partials, owner_map=None):
     """Combines any number of compute_head_to_head_year() results (cached
     or fresh, any order) into the final lifetime DataFrame - same columns/
     sort as build_head_to_head_v2()/build_head_to_head()."""
@@ -115,12 +114,11 @@ def merge_head_to_head_partials(year_partials):
         'Points For': 0.0,
         'Points Against': 0.0
     })
-    owner_id_to_name = {}
-
     for partial in year_partials:
-        owner_id_to_name.update(partial["names"])
+        def label(team_id):
+            return owner_label(owner_map, partial["season"], team_id, partial["names"].get(str(team_id)))
         for row in partial["matchups"]:
-            key = (row["owner_id"], row["opponent_id"])
+            key = (label(row["owner_id"]), label(row["opponent_id"]))
             for stat in ('Wins', 'Losses', 'Ties', 'Games Played', 'Points For', 'Points Against'):
                 matchups[key][stat] += row[stat]
 
@@ -128,9 +126,9 @@ def merge_head_to_head_partials(year_partials):
     for (owner_id, opp_id), stats in matchups.items():
         records.append({
             'Owner ID': owner_id,
-            'Owner Name': owner_id_to_name.get(owner_id, 'Unknown'),
+            'Owner Name': owner_id,
             'Opponent ID': opp_id,
-            'Opponent Name': owner_id_to_name.get(opp_id, 'Unknown'),
+            'Opponent Name': opp_id,
             'Win %': round(100 * stats['Wins'] / stats['Games Played'], 2) if stats['Games Played'] > 0 else 0.0,
             **stats
         })
@@ -149,7 +147,7 @@ def merge_head_to_head_partials(year_partials):
     return df.sort_values(by=['Owner Name', 'Opponent Name'])
 
 
-def build_head_to_head_v2(league_id, years, swid, espn_s2):
+def build_head_to_head_v2(league_id, years, swid, espn_s2, owner_map=None):
     """Convenience wrapper: compute_head_to_head_year() for every year,
     fresh, no cache - what build_head_to_head() does, functionally
     equivalent to build_head_to_head_v2_cached() with every year treated
@@ -163,13 +161,13 @@ def build_head_to_head_v2(league_id, years, swid, espn_s2):
         except Exception as e:
             print(f"Error loading {year}: {e}")
             continue
-    return merge_head_to_head_partials(partials)
+    return merge_head_to_head_partials(partials, owner_map)
 
 
-def build_head_to_head_v2_cached(league_id, years, current_year, swid, espn_s2, bucket):
+def build_head_to_head_v2_cached(league_id, years, current_year, swid, espn_s2, bucket, owner_map=None):
     """The production path (DESIGN.md decision #10a, DESIGN-incremental-espn-pipeline.md
     decision #13): closed years (year < current_year) are read from
-    s3://<bucket>/leagues/<league_id>/cache/head_to_head/<year>.json if
+    s3://<bucket>/leagues/<league_id>/cache/head_to_head_by_team/<year>.json if
     present, computed+cached once on a miss; the current year is always
     computed fresh and never cached. Every run after a season closes costs
     zero ESPN calls for that season."""
@@ -181,7 +179,7 @@ def build_head_to_head_v2_cached(league_id, years, current_year, swid, espn_s2, 
             partial = get_or_compute_year(
                 bucket=bucket,
                 league_id=league_id,
-                report="head_to_head",
+                report="head_to_head_by_team",  # partials keyed by team ID since 2026-12-10
                 year=year,
                 is_closed=is_closed,
                 compute_fn=lambda y=year: compute_head_to_head_year(league_id, y, swid, espn_s2),
@@ -190,4 +188,4 @@ def build_head_to_head_v2_cached(league_id, years, current_year, swid, espn_s2, 
             print(f"Error loading {year}: {e}")
             continue
         partials.append(partial)
-    return merge_head_to_head_partials(partials)
+    return merge_head_to_head_partials(partials, owner_map)

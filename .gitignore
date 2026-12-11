@@ -34,6 +34,13 @@ ENV/
 /survivor_results.json
 /weekly_payout_winners.json
 /weekly_summary.json
+/draft_pick_value.csv
+/draft_manager_grades.csv
+/waiver_pickup_value.csv
+/waiver_manager_grades.csv
+/team_acquisition_mix.csv
+/trade_value.csv
+/trade_manager_grades.csv
 
 # `make preview`'s bucket-root lookalike
 /.preview/
@@ -60,3 +67,6 @@ coverage.xml
 
 ignore/
 .pytest_cache/
+draft_price_curve.csv
+draft_price_fits.csv
+player_projections.csv

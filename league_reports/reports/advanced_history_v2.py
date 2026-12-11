@@ -35,6 +35,7 @@ import pandas as pd
 from league_reports.box_score_cache import get_box_scores
 from league_reports.cache import get_or_compute_year
 from league_reports.espn_client import get_league
+from league_reports.owners import espn_initials, relabel_rows
 
 
 def compute_advanced_history_year(league_id, year, owner_map, swid, espn_s2, current_year=None, bucket=None, max_week=None):
@@ -76,7 +77,7 @@ def compute_advanced_history_year(league_id, year, owner_map, swid, espn_s2, cur
     for team in league.teams:
         try:
             owner_id = team.team_id
-            initials = owner_map.get(str(team.team_id))
+            initials = espn_initials(team.owners)
             team_wins[owner_id] = (team.wins, team.losses)
             team_owner_map[team.team_id] = (owner_id, initials)
         except Exception:
@@ -227,8 +228,10 @@ def compute_advanced_history_year(league_id, year, owner_map, swid, espn_s2, cur
     return rows
 
 
-def _rows_to_df(rows):
-    df = pd.DataFrame(rows)
+def _rows_to_df(rows, owner_map):
+    """Rows carry the season's team ID as Owner ID; owner_map labels them at merge time,
+    so cached closed years pick up map edits without recomputing."""
+    df = pd.DataFrame(relabel_rows(rows, owner_map))
     if not df.empty:
         df = df.sort_values(by=["Year", "Owner Name"])
     return df
@@ -247,7 +250,7 @@ def build_advanced_history_v2(league_id, years, owner_map, swid, espn_s2):
         except Exception as e:
             print(f"  Failed to load league for {year}: {e}")
             continue
-    return _rows_to_df(data)
+    return _rows_to_df(data, owner_map)
 
 
 def build_advanced_history_v2_cached(league_id, years, current_year, owner_map, swid, espn_s2, bucket, max_week=None):
@@ -283,4 +286,4 @@ def build_advanced_history_v2_cached(league_id, years, current_year, owner_map, 
             print(f"  Failed to load league for {year}: {e}")
             continue
         data.extend(rows)
-    return _rows_to_df(data)
+    return _rows_to_df(data, owner_map)

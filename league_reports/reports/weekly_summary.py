@@ -6,6 +6,7 @@ from collections import defaultdict
 import pandas as pd
 
 from league_reports.espn_client import get_league
+from league_reports.owners import espn_initials
 
 DEFAULT_AWARDS = {
     "top_score": "🔥 The Regression Incoming Plaque",
@@ -51,7 +52,7 @@ def calculate_team_efficiency(team, lineup, config, week):
     return {
         "Week": week,
         "Team Name": team.team_name,
-        "Owner": f"{team.owners[0]['firstName'][0]}{team.owners[0]['lastName'][0]}" if team.owners else "N/A",
+        "Owner": espn_initials(team.owners),
         "Actual Points": round(actual, 2),
         "Optimal Points": round(optimal, 2),
         "Efficiency %": round(efficiency, 2),
@@ -153,7 +154,7 @@ def build_weekly_payouts(league_id, year, swid, espn_s2, payout_config):
 
         for box in box_scores:
             for team, lineup in [(box.home_team, box.home_lineup), (box.away_team, box.away_lineup)]:
-                owner = f"{team.owners[0]['firstName'][0]}{team.owners[0]['lastName'][0]}"
+                owner = espn_initials(team.owners)
                 name = team.team_name
                 filtered = [p for p in lineup if p.slot_position != "BE" and p.points is not None]
 

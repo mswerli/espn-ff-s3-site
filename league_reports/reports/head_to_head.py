@@ -4,6 +4,7 @@ from collections import defaultdict
 import pandas as pd
 
 from league_reports.espn_client import get_league
+from league_reports.owners import espn_initials
 
 
 def build_head_to_head(league_id, years, swid, espn_s2):
@@ -27,7 +28,7 @@ def build_head_to_head(league_id, years, swid, espn_s2):
             continue
 
         id_map = {team.team_id: team.owners[0]['id'] for team in league.teams}
-        name_map = {team.owners[0]['id']: f"{team.owners[0]['firstName'][0]}{team.owners[0]['lastName'][0]}" for team in league.teams}
+        name_map = {team.owners[0]['id']: espn_initials(team.owners) for team in league.teams}
         owner_id_to_name.update(name_map)
 
         for week in range(1, league.settings.reg_season_count + 1):
