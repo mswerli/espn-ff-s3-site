@@ -29,9 +29,9 @@ def test_second_drop_ends_first_window():
     assert vor_let_go([drop(4), drop(9)], tagged) == [4.0, 6.0]
 
 
-def test_duplicate_same_week_drop_gets_nothing():
+def test_duplicate_same_week_drop_credits_the_later_one():
     tagged = [started(5, 2, 4.0)]
-    assert vor_let_go([drop(4), drop(4)], tagged) == [4.0, 0]
+    assert vor_let_go([drop(4), drop(4)], tagged) == [0, 4.0]
 
 
 def test_unstarted_drop_counts_in_totals():
@@ -53,3 +53,8 @@ def test_drops_reads_executed_drop_items_only():
     transactions = [t("WAIVER", "EXECUTED", [add, dropped(2)]), t("ROSTER", "EXECUTED", [dropped(3)]),
                     t("WAIVER", "FAILED_INVALIDPLAYERSOURCE", [add, dropped(4)]), t("DRAFT", "EXECUTED", [dropped(5)])]
     assert [(d["player_id"], d["team_id"], d["week"]) for d in drops(transactions, 2024, {})] == [(2, 7, 3), (3, 7, 3)]
+
+
+def test_next_holders_drop_ends_window():
+    tagged = [started(5, 2, 4.0), started(8, 3, 6.0)]
+    assert vor_let_go([drop(4, team_id=1), drop(7, team_id=2)], tagged) == [4.0, 6.0]

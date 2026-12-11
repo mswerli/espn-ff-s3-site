@@ -69,3 +69,11 @@ Pure drops (no add) must be in the cached transactions. Only WAIVER and FREEAGEN
 - `drop_value` Lambda step (default steps and the weekly schedule) uploads `dropped_player_value.csv` and `drop_totals.csv`; both on the role's PutObject list.
 - Acquisitions page: Drops and Drop totals types, per-table sort column, Highest/Lowest first. Season All on Drop totals sums each owner's seasons.
 - Checked in headless Chrome on the preview with the local CSVs: all-season totals match the local run (CC 207 drops, 83 started elsewhere, 577.23).
+
+## Amendment: credit only the next holder (approved 2026-12-10, "make this change")
+- Change: a drop's window ends at the player's next drop by any team that season, not only the dropping team's. So A's drop is credited with the starts of the team that picked him up next, until that team drops him.
+- Order: drops are in transaction order (week, then process date), so the "next drop" is the next one in that order, even within the same week. A same-week pickup-and-drop by B ends A's window at once (A gets 0 for that stretch).
+- Size XS: `window_end` and `drop_values` in `league_reports/reports/drop_value.py`. The duplicate-drop `seen` rule goes away, since a same-week repeat now ends the earlier window.
+- Tests (`tests/test_drop_value.py`): a chained drop credits A only with B's starts, and C's starts go to B's drop. The duplicate same-week test now expects the later drop to get the value.
+- Going live: Lambda deploy and a `drop_value` run (separate OK). No cache change; values are computed at merge time.
+- Result: `window_ends` replaces `window_end` and the `seen` rule; 161 tests pass. Local run: James Conner 2021 now credits AK's week 3 drop (66.47) and CR's week 1 drop gets 0. Owner totals fall (CC 577 -> 346); a few rise where dropped negative-VOR starts drop out (MC 69 -> 93). A trade keeps the window open, so the receiving team's starts still count.

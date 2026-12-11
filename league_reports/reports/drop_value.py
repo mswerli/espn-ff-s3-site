@@ -11,32 +11,28 @@ DROP_COLUMNS = ["Season", "Week", "Owner", "Player", "Position", "Started Weeks"
 TOTAL_COLUMNS = ["Season", "Owner", "Drops", "Started Elsewhere", "VOR Let Go"]
 
 
-def window_end(drop, drop_rows):
-    """The dropping team's next drop of the same player that season ends this drop's window."""
-    later = [d["week"] for d in drop_rows
-             if (d["season"], d["team_id"], d["player_id"]) == (drop["season"], drop["team_id"], drop["player_id"])
-             and d["week"] > drop["week"]]
-    return min(later, default=float("inf"))
+def window_ends(drop_rows):
+    """Each drop's window ends at the player's next drop by any team that season
+    (rows are in transaction order), so only the next holder's starts count."""
+    ends, next_week = [], {}
+    for d in reversed(drop_rows):
+        key = (d["season"], d["player_id"])
+        ends.append(next_week.get(key, float("inf")))
+        next_week[key] = d["week"]
+    return ends[::-1]
 
 
 def drop_values(drop_rows, tagged_rows):
     """Each drop with the other teams' started VOR rows for that player from the
-    drop week until the window ends. A duplicate same-week drop gets nothing."""
+    drop week until the window ends."""
     started = defaultdict(list)
     for r in tagged_rows:
         started[(r["season"], r["player_id"])].append(r)
 
-    rows, seen = [], set()
-    for d in drop_rows:
-        key = (d["season"], d["team_id"], d["player_id"], d["week"])
-        end = window_end(d, drop_rows)
-        weeks = [] if key in seen else [
-            r for r in started[(d["season"], d["player_id"])]
-            if r["team_id"] != d["team_id"] and d["week"] <= r["week"] < end
-        ]
-        seen.add(key)
-        rows.append({**d, "weeks": weeks})
-    return rows
+    return [{**d, "weeks": [
+        r for r in started[(d["season"], d["player_id"])]
+        if r["team_id"] != d["team_id"] and d["week"] <= r["week"] < end
+    ]} for d, end in zip(drop_rows, window_ends(drop_rows))]
 
 
 def started_by(weeks, owners):
