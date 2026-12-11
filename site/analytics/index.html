@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Acquisitions</title>
+  <link rel="stylesheet" href="/style.css" />
+  <script src="/js/common.js"></script>
+</head>
+
+<body>
+
+<header class="app-header">
+  <button id="nav-toggle" class="nav-toggle" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Menu">
+    <span></span><span></span><span></span>
+  </button>
+  <div>
+    <a class="site-title" id="site-title" href="/">Fantasy League</a>
+    <p class="subtitle" id="site-subtitle" hidden></p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="sidebar" class="sidebar" aria-label="Pages"></nav>
+  <div id="nav-scrim" class="nav-scrim"></div>
+
+  <main class="container">
+
+    <div class="card">
+      <h2>Acquisitions</h2>
+      <p>Surplus is value over replacement while started, minus what the bid would normally buy that season.</p>
+
+      <label for="season-filter">Season</label>
+      <select id="season-filter"></select>
+
+      <label for="order-filter">Show</label>
+      <select id="order-filter">
+        <option value="best">Best first</option>
+        <option value="worst">Worst first</option>
+      </select>
+    </div>
+
+    <div class="card">
+      <h2>Draft Picks</h2>
+      <div class="table-wrapper">
+        <table id="draft-table">
+          <thead><tr></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Waiver Pickups</h2>
+      <div class="table-wrapper">
+        <table id="waiver-table">
+          <thead><tr></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script src="/js/analytics.js"></script>
+
+</body>
+</html>

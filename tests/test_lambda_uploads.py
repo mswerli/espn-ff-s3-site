@@ -26,3 +26,20 @@ def test_every_root_upload_is_allowed_by_the_lambda_role():
 
 def test_acquisition_mix_is_not_a_lambda_step():
     assert '"acquisition_mix"' not in LAMBDA_SRC
+
+
+def lambda_step_names(src):
+    return set(re.findall(r'^    "(\w+)": lambda ', src, re.M))
+
+
+def scheduled_steps(template):
+    return {step for steps in re.findall(r'"steps": \[([^\]]*)\]', template)
+            for step in re.findall(r'"(\w+)"', steps)}
+
+
+def test_scheduled_steps_include_rankings():
+    assert {"draft_value", "waiver_value"} <= scheduled_steps(TEMPLATE)
+
+
+def test_every_scheduled_step_is_a_lambda_step():
+    assert scheduled_steps(TEMPLATE) <= lambda_step_names(LAMBDA_SRC)

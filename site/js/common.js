@@ -54,7 +54,8 @@ const PAGES = [
   { href: "/head-to-head/", label: "Head to Head" },
   { href: "/records/", label: "Records" },
   { href: "/habits/", label: "Habits" },
-  { href: "/advanced/", label: "Advanced" }
+  { href: "/advanced/", label: "Advanced" },
+  { href: "/analytics/", label: "Acquisitions" }
 ];
 
 const NAV_STORAGE_KEY = "nav-collapsed";

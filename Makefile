@@ -120,7 +120,8 @@ PREVIEW_DIR ?= .preview
 PREVIEW_PORT ?= 8000
 PREVIEW_DATA_FILES = league_history.csv head_to_head_lifetime.csv advanced_team_metrics.csv \
 	all_time_records.csv most_drafted_players.csv weekly_efficiency_awards.csv \
-	survivor_results.json weekly_payout_winners.json
+	survivor_results.json weekly_payout_winners.json \
+	draft_pick_value.csv waiver_pickup_value.csv
 
 preview-data:
 	rm -rf "$(PREVIEW_DIR)"

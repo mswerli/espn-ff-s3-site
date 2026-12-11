@@ -494,7 +494,7 @@ Resources:
         # weekly_summary_v2 is deliberately NOT in this list - it's covered by
         # its own payout-tier schedules below, which already close out the
         # week (last run Tue 01:00, before this 17:00 run).
-        Input: '{"steps": ["history", "head_to_head_v2", "advanced_history_v2", "records_v2"]}'
+        Input: '{"steps": ["history", "head_to_head_v2", "advanced_history_v2", "records_v2", "draft_value", "waiver_value"]}'
 
   # Payout tier: weekly_summary_v2 only, hourly, windowed around actual NFL game times
   # (America/Chicago, matching the weekly tier above). AWS Scheduler cron can't express a
