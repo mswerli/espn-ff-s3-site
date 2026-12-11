@@ -89,3 +89,4 @@ Pure drops (no add) must be in the cached transactions. Only WAIVER and FREEAGEN
 - Going live: Lambda deploy, a `drop_value` run and a site publish (separate OK).
 - Also (user request): the page's intro states units (fantasy points, started weeks only) and a collapsed "How the numbers are calculated" section explains replacement level, VOR, Expected VOR, Surplus, VOR Let Go and the totals.
 - Result: 161 tests pass. Local run: per-owner Add VOR Gained matches the published waiver VOR within row rounding (TM 546.0 vs 545.8). Headless Chrome on the preview: all-season totals DW +485.77 top, AC -196.14 bottom; the details section renders closed.
+- Fix (2026-12-10): the replacement-level text described weekly scores; it is the 25th percentile of players' average points per start (min 3 starts) over the previous 17 weeks (`player_value._levels_by_position`). Corrected on the page.
