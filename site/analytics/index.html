@@ -28,12 +28,15 @@
 
     <div class="card">
       <h2>Acquisitions</h2>
-      <p>Surplus is value over replacement while started, minus what the bid would normally buy that season.</p>
+      <p>Surplus is value over replacement (VOR) while started, minus what the bid would normally buy that season.
+        VOR Let Go is the VOR a dropped player earned in other teams' lineups for the rest of that season.</p>
 
       <label for="type-filter">Type</label>
       <select id="type-filter">
         <option value="draft">Draft picks</option>
         <option value="waiver">Waiver pickups</option>
+        <option value="drops">Drops</option>
+        <option value="dropTotals">Drop totals</option>
       </select>
 
       <label for="season-filter">Season</label>
@@ -44,8 +47,8 @@
 
       <label for="order-filter">Show</label>
       <select id="order-filter">
-        <option value="best">Best first</option>
-        <option value="worst">Worst first</option>
+        <option value="high">Highest first</option>
+        <option value="low">Lowest first</option>
       </select>
     </div>
 

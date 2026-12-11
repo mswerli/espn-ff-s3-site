@@ -1,5 +1,5 @@
 /* ============================================================
-   ACQUISITIONS: draft pick and waiver pickup surplus rankings
+   ACQUISITIONS: draft, waiver and drop value rankings
 ============================================================ */
 const TOP_N = 20;
 
@@ -8,12 +8,29 @@ const tables = {
     title: "Draft Picks",
     file: "draft_pick_value.csv",
     columns: ["Season", "Owner", "Player", "Position", "Bid", "Started Weeks", "VOR", "Expected VOR", "Surplus"],
+    sortBy: "Surplus",
     rows: []
   },
   waiver: {
     title: "Waiver Pickups",
     file: "waiver_pickup_value.csv",
     columns: ["Season", "Week", "Owner", "Player", "Position", "Bid", "Started Weeks", "VOR", "Expected VOR", "Surplus"],
+    sortBy: "Surplus",
+    rows: []
+  },
+  drops: {
+    title: "Drops",
+    file: "dropped_player_value.csv",
+    columns: ["Season", "Week", "Owner", "Player", "Position", "Started Weeks", "VOR Let Go", "Started By"],
+    sortBy: "VOR Let Go",
+    rows: []
+  },
+  dropTotals: {
+    title: "Drop Totals",
+    file: "drop_totals.csv",
+    columns: ["Season", "Owner", "Drops", "Started Elsewhere", "VOR Let Go"],
+    sortBy: "VOR Let Go",
+    sumAcrossSeasons: ["Drops", "Started Elsewhere", "VOR Let Go"],
     rows: []
   }
 };
@@ -25,18 +42,29 @@ function toRecords(csv) {
   return rows.map(r => Object.fromEntries(headers.map((h, i) => [h, r[i]])));
 }
 
-function topRows(rows, season, team, order) {
-  const sign = order === "worst" ? 1 : -1;
+// Season "All" on a totals table: one row per owner, summing their seasons.
+function sumBySeason(rows, fields) {
+  const byOwner = {};
+  rows.forEach(r => {
+    const total = byOwner[r.Owner] ||= { Season: "All", Owner: r.Owner, ...Object.fromEntries(fields.map(f => [f, 0])) };
+    fields.forEach(f => { total[f] += Number(r[f]); });
+  });
+  return Object.values(byOwner).map(t => ({ ...t, "VOR Let Go": t["VOR Let Go"].toFixed(2) }));
+}
+
+function topRows(t, season, team, order) {
+  const sign = order === "low" ? 1 : -1;
+  let rows = t.rows.filter(r => season === "All" || r.Season === season);
+  if (season === "All" && t.sumAcrossSeasons) rows = sumBySeason(rows, t.sumAcrossSeasons);
   return rows
-    .filter(r => season === "All" || r.Season === season)
     .filter(r => team === "All" || r.Owner === team)
-    .sort((a, b) => sign * (Number(a.Surplus) - Number(b.Surplus)))
+    .sort((a, b) => sign * (Number(a[t.sortBy]) - Number(b[t.sortBy])))
     .slice(0, TOP_N);
 }
 
 function render() {
   const t = tables[filterValue("type-filter")];
-  const rows = topRows(t.rows, filterValue("season-filter"), filterValue("team-filter"), filterValue("order-filter"));
+  const rows = topRows(t, filterValue("season-filter"), filterValue("team-filter"), filterValue("order-filter"));
   const table = document.getElementById("acquisitions-table");
 
   document.getElementById("table-title").textContent = t.title;

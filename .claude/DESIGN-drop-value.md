@@ -1,6 +1,6 @@
 # Drop value: VOR let go
 
-Status: commit A approved (2026-12-10)
+Status: commits A and B approved (2026-12-10)
 
 ## Request
 For each drop, how much value the manager let go: the started VOR the dropped player went on to earn for other teams for the rest of that season. Show each drop and per-owner totals, on the site's Acquisitions page as well as in local CSVs.
@@ -64,3 +64,8 @@ Pure drops (no add) must be in the cached transactions. Only WAIVER and FREEAGEN
 - Tests: `tests/test_drop_value.py` (7) plus the ROSTER case in `tests/test_transaction_cache.py`; 160 pass.
 - Real data (local run, 2019-2026): 2,579 drops, 1,522 never started elsewhere. Top 5 drops each match the next team's published waiver pickup (e.g. AC dropped Jalen Hurts in 2022 week 1, CR claimed him week 2 for $61).
 - Known behaviour: if a player is dropped by A, picked up and dropped by B, then started by C, both A and B are credited with C's starts.
+
+## Commit B result (2026-12-10)
+- `drop_value` Lambda step (default steps and the weekly schedule) uploads `dropped_player_value.csv` and `drop_totals.csv`; both on the role's PutObject list.
+- Acquisitions page: Drops and Drop totals types, per-table sort column, Highest/Lowest first. Season All on Drop totals sums each owner's seasons.
+- Checked in headless Chrome on the preview with the local CSVs: all-season totals match the local run (CC 207 drops, 83 started elsewhere, 577.23).

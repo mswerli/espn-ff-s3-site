@@ -38,7 +38,7 @@ def scheduled_steps(template):
 
 
 def test_scheduled_steps_include_rankings():
-    assert {"draft_value", "waiver_value"} <= scheduled_steps(TEMPLATE)
+    assert {"draft_value", "waiver_value", "drop_value"} <= scheduled_steps(TEMPLATE)
 
 
 def test_every_scheduled_step_is_a_lambda_step():
