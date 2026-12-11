@@ -72,11 +72,13 @@ def compute_records_year(league_id, year, swid, espn_s2, current_year=None, buck
         last_week = min(last_week, max_week)
     effective_current_week = max_week if max_week is not None else league.current_week
 
+    is_closed_year = current_year is not None and year < current_year
     for week in range(1, last_week + 1):
+        # An open season's current week is unplayed or in progress (0s would become record lows).
+        if not is_closed_year and week >= effective_current_week:
+            break
         try:
-            week_is_closed = bucket is not None and (
-                (current_year is not None and year < current_year) or week < effective_current_week
-            )
+            week_is_closed = bucket is not None and (is_closed_year or week < effective_current_week)
             box_scores = get_box_scores(league, league_id, year, week, bucket, is_closed=week_is_closed)
         except Exception as e:
             print(f"Failed week {week} in {year}: {e}")
