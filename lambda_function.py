@@ -58,7 +58,7 @@ from league_reports.config import load_all_config, year_range
 from league_reports.espn_client import get_league
 from league_reports.reports.advanced_history import build_advanced_history
 from league_reports.reports.advanced_history_v2 import build_advanced_history_v2_cached
-from league_reports.reports.draft_value import build_draft_value_v2_cached
+from league_reports.reports.draft_value import build_draft_reports_v2_cached
 from league_reports.reports.waiver_value import build_waiver_value_v2_cached
 from league_reports.reports.drop_value import build_drop_value_v2_cached
 from league_reports.reports.head_to_head import build_head_to_head
@@ -288,7 +288,7 @@ def _step_records_v2(league_config, owner_map, creds, bucket):
 
 
 def _step_draft_value(league_config, owner_map, creds, bucket):
-    picks_df, _grades_df = build_draft_value_v2_cached(
+    picks_df, prices_df = build_draft_reports_v2_cached(
         league_id=league_config["league_id"],
         years=year_range(league_config, span="box_score"),
         current_year=league_config["years"]["current"],
@@ -298,6 +298,7 @@ def _step_draft_value(league_config, owner_map, creds, bucket):
         owner_map=owner_map,
     )
     _upload_csv(picks_df, "draft_pick_value.csv", bucket)
+    _upload_csv(prices_df, "position_prices.csv", bucket)
 
 
 def _step_waiver_value(league_config, owner_map, creds, bucket):

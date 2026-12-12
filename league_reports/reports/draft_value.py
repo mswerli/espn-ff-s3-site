@@ -7,6 +7,7 @@ from collections import defaultdict
 import pandas as pd
 
 from league_reports.acquisitions import DRAFT, prepare_acquisitions
+from league_reports.player_value import replacement_levels
 from league_reports.projection import shrunk_per_start
 from league_reports.reports.acquisition_mix import load_acquisition_partials, load_acquisition_partials_cached
 
@@ -17,6 +18,8 @@ GRADE_COLUMNS = ["Season", "Owner", "Picks", "Spent", "VOR", "Expected VOR", "Su
 CURVE_COLUMNS = ["Position", "Tier", "Picks", "Mean VOR", "Median VOR", "P25 VOR", "P75 VOR", "VOR <= 0 %",
                  "< 8 Starts %", "Mean Residual", "Residual SE", "Seasons +", "Seasons -"]
 FIT_COLUMNS = ["Season", "Picks", "Spent", "Intercept", "Slope"]
+POSITION_PRICE_COLUMNS = ["Position", "Picks", "Baseline", "Expected VOR at $1", "Expected VOR per Extra $"]
+POSITION_ORDER = ["QB", "RB", "WR", "TE", "K", "D/ST"]
 TIERS = [(1, "$1"), (5, "$2-5"), (15, "$6-15"), (30, "$16-30"), (math.inf, "$31+")]
 SHORT_SEASON_STARTS = 8
 
@@ -170,6 +173,32 @@ def price_curve(rows):
     return out
 
 
+def position_prices(pick_rows, levels, seasons):
+    """Per position (plus "All"): picks, mean replacement level over seasons, and the
+    VOR-on-bid fit as expected VOR at $1 (a + b) and per extra $ (b). Picks with no
+    known position count only toward "All"."""
+    fits = ols_fits(pick_rows, lambda r: r["position"], flat_ok=True)
+    pooled = ols_fits(pick_rows, lambda r: "All", flat_ok=True)["All"]
+    baselines = defaultdict(list)
+    for (season, _, pos), level in levels.items():
+        if season in seasons:
+            baselines[pos].append(level)
+
+    rank = {p: i for i, p in enumerate(POSITION_ORDER)}
+    positions = sorted((p for p in fits if p), key=lambda p: (rank.get(p, len(rank)), p))
+    out = []
+    for pos in positions + ["All"]:
+        a, b = pooled if pos == "All" else fits[pos]
+        out.append({
+            "position": pos,
+            "picks": sum(pos in ("All", r["position"]) for r in pick_rows),
+            "baseline": statistics.mean(baselines[pos]) if baselines.get(pos) else None,
+            "at_one": a + b,
+            "per_dollar": b,
+        })
+    return out
+
+
 # --- ESPN, cache and merge ------------------------------------------------
 
 def priced_picks(picks, partials):
@@ -233,12 +262,36 @@ def merge_draft_price_partials(partials, closed_before=None):
     return curve_df, fits_df
 
 
+def merge_position_price_partials(partials, closed_before):
+    """Acquisition partials -> position price table, pooled over auction seasons
+    before closed_before (an in-progress season's VOR is still accumulating)."""
+    picks = auction_picks([d for p in partials for d in p.get("draft", [])])
+    rows = [r for r in priced_picks(picks, partials) if r["season"] < closed_before] if picks else []
+    if not rows:
+        return pd.DataFrame(columns=POSITION_PRICE_COLUMNS)
+
+    levels = replacement_levels([r for p in partials for r in p.get("started", [])])
+    prices = position_prices(rows, levels, {r["season"] for r in rows})
+    return pd.DataFrame([{
+        "Position": c["position"], "Picks": c["picks"],
+        "Baseline": None if c["baseline"] is None else round(c["baseline"], 1),
+        "Expected VOR at $1": round(c["at_one"], 1), "Expected VOR per Extra $": round(c["per_dollar"], 2),
+    } for c in prices], columns=POSITION_PRICE_COLUMNS)
+
+
 def build_draft_value_v2(league_id, years, current_year, swid, espn_s2, owner_map=None):
     """Local, uncached path."""
     return merge_draft_value_partials(load_acquisition_partials(league_id, years, current_year, swid, espn_s2, owner_map))
 
 
-def build_draft_value_v2_cached(league_id, years, current_year, swid, espn_s2, bucket, owner_map=None):
-    """Lambda path: shares the cached acquisition partials."""
-    return merge_draft_value_partials(
-        load_acquisition_partials_cached(league_id, years, current_year, swid, espn_s2, bucket, owner_map))
+def build_position_prices_v2(league_id, years, current_year, swid, espn_s2, owner_map=None):
+    """Local, uncached path."""
+    return merge_position_price_partials(
+        load_acquisition_partials(league_id, years, current_year, swid, espn_s2, owner_map), current_year)
+
+
+def build_draft_reports_v2_cached(league_id, years, current_year, swid, espn_s2, bucket, owner_map=None):
+    """Lambda path: (picks_df, position_prices_df) from one load of the cached partials."""
+    partials = load_acquisition_partials_cached(league_id, years, current_year, swid, espn_s2, bucket, owner_map)
+    picks_df, _grades_df = merge_draft_value_partials(partials)
+    return picks_df, merge_position_price_partials(partials, current_year)
