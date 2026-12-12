@@ -32,6 +32,14 @@
         the player was in a starting lineup. <strong>VOR</strong> (value over replacement) is how many points a player
         scored above what a freely available player at the same position would have.</p>
 
+      <h3 id="price-title">What a draft dollar buys</h3>
+      <div class="table-wrapper">
+        <table id="price-table">
+          <thead><tr></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
       <details>
         <summary>How the numbers are calculated</summary>
         <p><strong>Replacement level.</strong> For each week and position: take every player started at that
@@ -46,6 +54,11 @@
           by FAAB bid, per season and week band (weeks 1-4, 5-9, 10+), since early claims usually return more.</p>
         <p><strong>Surplus.</strong> VOR minus Expected VOR. Positive means the pick or claim beat what that money
           usually buys; a $2 pick with 60 VOR beats a $60 pick with 70 VOR.</p>
+        <p><strong>What a draft dollar buys.</strong> Pooled over finished auction seasons, per position. Baseline
+          is the average replacement level (points per start). Expected VOR at $1 and per extra $ come from a line
+          fitted through that position's draft picks' VOR against their bid, so a $10 pick is expected to return the
+          $1 value plus 9 times the per-$ value. Kickers and defenses almost all go for $1-2, so their per-$ numbers
+          are noise.</p>
         <p><strong>VOR Let Go.</strong> For each drop, the VOR the player earned starting for the next team that
           held him, until that team dropped him (a trade passes him on). A player nobody started counts as 0.</p>
         <p><strong>Add/drop totals.</strong> Add VOR Gained is the VOR from an owner's pickups while they started

@@ -5,6 +5,9 @@ from league_reports.season_rows import counted_team_weeks
 from league_reports.reports.draft_value import (
     CURVE_COLUMNS,
     FIT_COLUMNS,
+    POSITION_PRICE_COLUMNS,
+    merge_position_price_partials,
+    position_prices,
     bid_tier,
     merge_draft_price_partials,
     price_curve,
@@ -208,3 +211,33 @@ def test_merge_price_curve_empty_keeps_columns():
     curve_df, fits_df = merge_draft_price_partials([{"started": [], "draft": []}])
     assert curve_df.empty and list(curve_df.columns) == CURVE_COLUMNS
     assert fits_df.empty and list(fits_df.columns) == FIT_COLUMNS
+
+
+def test_position_prices_fit_baseline_and_flat_group():
+    rows = [priced(2021, 1, 10, 0, position="QB"), priced(2021, 3, 14, 0, position="QB"),
+            priced(2021, 5, 4, 0, position="RB"), priced(2021, 5, 8, 0, position="RB"),
+            priced(2021, 2, 0, 0, position="")]
+    levels = {(2021, 1, "QB"): 16, (2021, 2, "QB"): 18, (2022, 1, "QB"): 99}
+    qb, rb, everyone = position_prices(rows, levels, {2021})
+    assert (qb["position"], qb["picks"], qb["baseline"]) == ("QB", 2, 17)
+    assert (qb["at_one"], qb["per_dollar"]) == pytest.approx((10, 2))
+    assert (rb["baseline"], rb["at_one"], rb["per_dollar"]) == (None, 6, 0)
+    a, b = ols_fits(rows, lambda r: "All")["All"]
+    assert (everyone["position"], everyone["picks"], everyone["baseline"]) == ("All", 5, None)
+    assert everyone["at_one"] == pytest.approx(a + b)
+
+
+def test_merge_position_prices_closed_seasons_only():
+    def year(season):
+        return {"started": [started(season, w, i, pts) for w in (1, 2) for i, pts in ((1, 30), (2, 5), (3, 40))],
+                "draft": [draft_entry(1, 40, season=season), draft_entry(2, 10, season=season),
+                          draft_entry(3, 20, season=season)]}
+    df = merge_position_price_partials([year(2021), year(2022)], closed_before=2022)
+    assert list(df.columns) == POSITION_PRICE_COLUMNS
+    assert list(df["Position"]) == ["RB", "All"]
+    assert list(df["Picks"]) == [3, 3]
+
+
+def test_merge_position_prices_empty_keeps_columns():
+    df = merge_position_price_partials([{"started": [], "draft": []}], closed_before=2022)
+    assert df.empty and list(df.columns) == POSITION_PRICE_COLUMNS

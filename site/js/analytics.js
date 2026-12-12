@@ -89,6 +89,22 @@ function distinct(field) {
   return [...values].sort();
 }
 
+const PRICE_COLUMNS = ["Position", "Picks", "Baseline", "Expected VOR at $1", "Expected VOR per Extra $"];
+
+// Seasons the price table pools: every draft season but the latest (still in progress or not yet drafted).
+function renderPrices(rows) {
+  const seasons = [...new Set(tables.draft.rows.map(r => r.Season))].sort().slice(0, -1);
+  if (seasons.length) {
+    document.getElementById("price-title").textContent =
+      `What a draft dollar buys (${seasons[0]}-${seasons[seasons.length - 1]})`;
+  }
+  const table = document.getElementById("price-table");
+  table.querySelector("thead tr").innerHTML = PRICE_COLUMNS.map(c => `<th>${escapeHTML(c)}</th>`).join("");
+  table.querySelector("tbody").innerHTML = rows
+    .map(r => `<tr>${PRICE_COLUMNS.map(c => `<td>${escapeHTML(r[c])}</td>`).join("")}</tr>`)
+    .join("");
+}
+
 Promise.all(Object.values(tables).map(t =>
   loadText(t.file)
     .then(csv => { t.rows = toRecords(csv); })
@@ -97,6 +113,9 @@ Promise.all(Object.values(tables).map(t =>
   fillOptions("season-filter", distinct("Season").reverse(), false);
   fillOptions("team-filter", distinct("Owner"), true);
   render();
+  return loadText("position_prices.csv")
+    .then(csv => renderPrices(toRecords(csv)))
+    .catch(reportLoadError("#price-table"));
 });
 
 ["type-filter", "season-filter", "team-filter", "order-filter"].forEach(id =>
