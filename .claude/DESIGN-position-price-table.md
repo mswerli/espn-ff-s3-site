@@ -54,3 +54,12 @@ The table is built by the Lambda's draft_value step and by a local script. It is
 - `scripts/position_prices.py` against who-dat 2021-2025 matches the scratchpad numbers. QB 17.1 / 10.5 / 1.50, RB 10.0 / 2.7 / 1.26, All 5.0 / 1.18.
 - Headless preview check: the table renders with the title "(2021-2025)", 7 rows, and no load errors. The main table is unaffected.
 - Not yet deployed or published.
+
+## Quick fixes
+
+### QF-1: Move the table into the collapsible section
+- Date: 2026-12-12
+- Request: The table in the intro card looked cluttered. Move it into "How the numbers are calculated", under its explanation paragraph.
+- Scope: in scope (layout only: same files, data and Lambda; about 10 lines)
+- Files: site/analytics/index.html, site/js/analytics.js
+- Result: done. Tests pass (164). Headless preview: when the section is opened, the table renders under its paragraph with the title "(2021-2025)" and no load errors. When it is closed, the intro card shows only the intro and the filters.
