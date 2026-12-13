@@ -96,7 +96,7 @@ function renderPrices(rows) {
   const seasons = [...new Set(tables.draft.rows.map(r => r.Season))].sort().slice(0, -1);
   if (seasons.length) {
     document.getElementById("price-title").textContent =
-      `What a draft dollar buys (${seasons[0]}-${seasons[seasons.length - 1]})`;
+      `What a draft dollar buys (${seasons[0]}-${seasons[seasons.length - 1]}).`;
   }
   const table = document.getElementById("price-table");
   table.querySelector("thead tr").innerHTML = PRICE_COLUMNS.map(c => `<th>${escapeHTML(c)}</th>`).join("");
